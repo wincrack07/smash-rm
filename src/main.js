@@ -838,6 +838,7 @@ document.querySelectorAll('[data-close]').forEach((btn) => {
 function handleResize() {
   env.resize();
   hud.resize();
+  prevScreen = null;
 }
 window.addEventListener('resize', handleResize);
 handleResize();
@@ -846,6 +847,8 @@ applyCopy();
 // Main RAF loop
 let lastTime = performance.now();
 let elapsed = 0;
+let slowFrameAccum = 0;
+let prevScreen = null;
 const tmpForward = new THREE.Vector3();
 const tmpRight = new THREE.Vector3();
 const tmpMove = new THREE.Vector3();
@@ -856,6 +859,32 @@ function loop(now) {
   const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
   elapsed += rawDt;
+
+  // Pause 3D rendering while behind static modals (paused / invoice) to save GPU
+  if (state.screen === 'paused' || state.screen === 'invoice') {
+    if (prevScreen !== state.screen) {
+      hud.render(rawDt, { screen: state.screen });
+      renderer.render(scene, camera);
+      prevScreen = state.screen;
+    }
+    return;
+  }
+  prevScreen = state.screen;
+
+  // Adaptive auto-quality: if playing sustains <40 FPS for 1.6s, step down DPR/shadows
+  if (state.screen === 'playing' && state.graphics === 'auto') {
+    if (rawDt > 0.025) {
+      slowFrameAccum += rawDt;
+      if (slowFrameAccum > 1.6) {
+        slowFrameAccum = 0;
+        if (env.stepDownAutoQuality()) {
+          destruction.setQualityScale(0.55);
+        }
+      }
+    } else {
+      slowFrameAccum = Math.max(0, slowFrameAccum - rawDt * 0.5);
+    }
+  }
 
   if (state.screen === 'playing') {
     if (state.hitstop > 0) {
@@ -952,8 +981,10 @@ function loop(now) {
 
     // Dynamic FOV kick on charge / Fury
     const targetFov = state.furyActive ? 74 : 68 - weapons.getCharge() * 6.5;
-    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
-    camera.updateProjectionMatrix();
+    if (Math.abs(targetFov - camera.fov) > 0.01) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
+      camera.updateProjectionMatrix();
+    }
 
     // Update target under reticle
     const ray = getAimRay();
@@ -1014,8 +1045,11 @@ function loop(now) {
       orbit.target.z + orbit.radius * sinPhi * Math.cos(orbit.theta)
     );
     camera.lookAt(orbit.target);
-    camera.fov = state.screen === 'map' ? 48 : 56;
-    camera.updateProjectionMatrix();
+    const desiredFov = state.screen === 'map' ? 48 : 56;
+    if (camera.fov !== desiredFov) {
+      camera.fov = desiredFov;
+      camera.updateProjectionMatrix();
+    }
     env.updateAtmosphere(rawDt, elapsed);
     hud.render(rawDt, { screen: state.screen });
   } else {

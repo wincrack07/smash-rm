@@ -233,22 +233,27 @@ export function createDestructionEngine(scene, debris, callbacks = {}) {
     return { action: 'throw_ball' };
   }
 
+  const _rcBox = new THREE.Box3();
+  const _rcPoint = new THREE.Vector3();
+  const _rcCenter = new THREE.Vector3();
+  const _rcSize = new THREE.Vector3();
+
   function raycastProps(ray, maxDist = 4.6) {
     let best = null;
-    const tmpBox = new THREE.Box3();
-    const tmpPoint = new THREE.Vector3();
     for (const p of props) {
       if (p.destroyed || p === heldProp) continue;
-      const center = getPropCenter(p);
+      getPropCenter(p, _rcCenter);
       const pad = 0.12; // Generous assist margin for crisp gameplay feel
-      tmpBox.setFromCenterAndSize(
-        center,
-        new THREE.Vector3((p.halfExtents.x + pad) * 2, (p.halfExtents.y + pad) * 2, (p.halfExtents.z + pad) * 2)
+      _rcSize.set(
+        (p.halfExtents.x + pad) * 2,
+        (p.halfExtents.y + pad) * 2,
+        (p.halfExtents.z + pad) * 2
       );
-      if (ray.intersectBox(tmpBox, tmpPoint)) {
-        const dist = ray.origin.distanceTo(tmpPoint);
+      _rcBox.setFromCenterAndSize(_rcCenter, _rcSize);
+      if (ray.intersectBox(_rcBox, _rcPoint)) {
+        const dist = ray.origin.distanceTo(_rcPoint);
         if (dist <= maxDist && (!best || dist < best.dist)) {
-          best = { prop: p, point: tmpPoint.clone(), dist };
+          best = { prop: p, point: _rcPoint.clone(), dist };
         }
       }
     }

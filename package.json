@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "deploy": "cf deploy",
+    "dev": "cf dev"
   },
   "dependencies": {
     "@fontsource/anton": "^5.1.1",
@@ -13,6 +15,9 @@
     "three": "^0.172.0"
   },
   "devDependencies": {
-    "esbuild": "^0.24.2"
+    "cf": "^1.4.0",
+    "esbuild": "^0.24.2",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
   }
 }

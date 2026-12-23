@@ -9,7 +9,7 @@ function makeCanvas(w, h) {
   return { canvas, ctx };
 }
 
-function finalizeTexture(canvas, { repeatX = 1, repeatY = 1, srgb = true, anisotropy = 8 } = {}) {
+function finalizeTexture(canvas, { repeatX = 1, repeatY = 1, srgb = true, anisotropy = 4 } = {}) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = repeatX > 1 ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   tex.wrapT = repeatY > 1 ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
@@ -22,9 +22,14 @@ function finalizeTexture(canvas, { repeatX = 1, repeatY = 1, srgb = true, anisot
 
 export function createFloorTextures(isNight = false) {
   const size = 1024;
-  const { canvas, ctx } = makeCanvas(size, size);
-  const { canvas: rCanvas, ctx: rCtx } = makeCanvas(size, size);
-  const { canvas: bCanvas, ctx: bCtx } = makeCanvas(size, size);
+  const outSize = 512;
+  const scale = outSize / size;
+  const { canvas, ctx } = makeCanvas(outSize, outSize);
+  const { canvas: rCanvas, ctx: rCtx } = makeCanvas(outSize, outSize);
+  const { canvas: bCanvas, ctx: bCtx } = makeCanvas(outSize, outSize);
+  ctx.scale(scale, scale);
+  rCtx.scale(scale, scale);
+  bCtx.scale(scale, scale);
   const rng = createRng(isNight ? 4202 : 4201);
 
   // Base architectural dark asphalt-concrete inspired by git.gp
@@ -38,7 +43,7 @@ export function createFloorTextures(isNight = false) {
   bCtx.fillRect(0, 0, size, size);
 
   // Micro aggregate noise
-  for (let i = 0; i < 6500; i++) {
+  for (let i = 0; i < 1600; i++) {
     const x = rng() * size;
     const y = rng() * size;
     const s = 1 + rng() * 3.5;
@@ -159,7 +164,8 @@ export function createFloorTextures(isNight = false) {
 export function createWallTexture(seedLabel = 'BAY 01', isNight = false) {
   const w = 1024;
   const h = 512;
-  const { canvas, ctx } = makeCanvas(w, h);
+  const { canvas, ctx } = makeCanvas(512, 256);
+  ctx.scale(0.5, 0.5);
   const rng = createRng(hashString(seedLabel) + (isNight ? 9 : 1));
 
   // Architectural concrete upper + dark forest acoustic lower
@@ -194,7 +200,7 @@ export function createWallTexture(seedLabel = 'BAY 01', isNight = false) {
   ctx.stroke();
 
   // Horizontal subtle speckle
-  for (let i = 0; i < 1800; i++) {
+  for (let i = 0; i < 550; i++) {
     const x = rng() * w;
     const y = rng() * splitY;
     ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)';
@@ -232,7 +238,8 @@ export function createWallTexture(seedLabel = 'BAY 01', isNight = false) {
 export function createSkylineWindowTexture(isNight = false) {
   const w = 1024;
   const h = 512;
-  const { canvas, ctx } = makeCanvas(w, h);
+  const { canvas, ctx } = makeCanvas(512, 256);
+  ctx.scale(0.5, 0.5);
   const rng = createRng(isNight ? 8808 : 8801);
 
   // Horizon sky gradient
@@ -297,7 +304,8 @@ export function createSkylineWindowTexture(isNight = false) {
 export function createScreenTexture(variant = 0, seedText = 'PROD', cracked = false) {
   const w = 512;
   const h = 320;
-  const { canvas, ctx } = makeCanvas(w, h);
+  const { canvas, ctx } = makeCanvas(384, 240);
+  ctx.scale(0.75, 0.75);
   const rng = createRng(variant * 101 + hashString(seedText));
   const tag = String(seedText || 'DEADLINE').toUpperCase().slice(0, 14);
 
@@ -467,7 +475,8 @@ function drawCrackOverlay(ctx, w, h, cx, cy, rng) {
 
 export function createCrackTexture() {
   const size = 512;
-  const { canvas, ctx } = makeCanvas(size, size);
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.scale(0.5, 0.5);
   const rng = createRng(7711);
   ctx.clearRect(0, 0, size, size);
   drawCrackOverlay(ctx, size, size, size * 0.5, size * 0.5, rng);

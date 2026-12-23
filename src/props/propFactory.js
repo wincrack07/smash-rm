@@ -17,10 +17,9 @@ function getSharedAssets(seedText) {
   const crackTex = createCrackTexture();
   const marqueeTex = createMarqueeTexture();
   const screens = [];
-  const screensCracked = [];
+  const screensCracked = new Array(6).fill(null);
   for (let i = 0; i < 6; i++) {
     screens.push(createScreenTexture(i, seedText, false));
-    screensCracked.push(createScreenTexture(i, seedText, true));
   }
   const ceramicTex = [0, 1, 2].map((s) => createCeramicTexture(s));
   const posterTex = [0, 1].map((v) => createPosterTexture(seedText, v));
@@ -36,52 +35,58 @@ function getSharedAssets(seedText) {
     inkMat: new THREE.MeshStandardMaterial({ color: '#092922', roughness: 0.5, metalness: 0.18 }),
     redMat: new THREE.MeshStandardMaterial({ color: '#f33919', roughness: 0.35, metalness: 0.28 }),
     limeMat: new THREE.MeshStandardMaterial({ color: '#d2ff47', emissive: '#a4d91a', emissiveIntensity: 0.55, roughness: 0.3 }),
-    glassClearMat: new THREE.MeshPhysicalMaterial({
+    glassClearMat: new THREE.MeshStandardMaterial({
       color: '#d8f6f2',
       transparent: true,
       opacity: 0.42,
       roughness: 0.08,
-      metalness: 0.1,
-      transmission: 0.0,
-      reflectivity: 0.9,
+      metalness: 0.14,
+      envMapIntensity: 1.2,
       side: THREE.DoubleSide,
     }),
-    glassGreenMat: new THREE.MeshPhysicalMaterial({
+    glassGreenMat: new THREE.MeshStandardMaterial({
       color: '#16855c',
       transparent: true,
       opacity: 0.78,
       roughness: 0.12,
-      metalness: 0.08,
+      metalness: 0.12,
     }),
-    glassAmberMat: new THREE.MeshPhysicalMaterial({
+    glassAmberMat: new THREE.MeshStandardMaterial({
       color: '#c46a18',
       transparent: true,
       opacity: 0.82,
       roughness: 0.14,
-      metalness: 0.06,
+      metalness: 0.1,
     }),
-    glassBlueMat: new THREE.MeshPhysicalMaterial({
+    glassBlueMat: new THREE.MeshStandardMaterial({
       color: '#2d9fd4',
       transparent: true,
       opacity: 0.62,
       roughness: 0.1,
-      metalness: 0.08,
+      metalness: 0.12,
     }),
     crackTex,
     marqueeTex,
     screens,
-    screensCracked,
+    getCrackedScreen(idx) {
+      const i = idx % 6;
+      if (!screensCracked[i]) screensCracked[i] = createScreenTexture(i, seedText, true);
+      return screensCracked[i];
+    },
     ceramicMats: ceramicTex.map((t) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.2, metalness: 0.05 })),
     posterTex,
   };
   return cachedAssets;
 }
 
-function enableShadows(group) {
+function enableShadows(group, castOnSelf = true) {
   group.traverse((child) => {
     if (child.isMesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
+      const geo = child.geometry;
+      if (geo && !geo.boundingSphere) geo.computeBoundingSphere();
+      const r = geo?.boundingSphere?.radius ?? 0.2;
+      child.castShadow = castOnSelf && r >= 0.14;
+      child.receiveShadow = r >= 0.22;
     }
   });
 }
@@ -591,8 +596,9 @@ export function createProp(type, opts = {}) {
       if (ratio < 0.72) {
         crackMeshes.forEach((m) => { m.visible = true; });
         if (screenMat) {
-          screenMat.map = assets.screensCracked[screenVariant % 6];
-          screenMat.emissiveMap = assets.screensCracked[screenVariant % 6];
+          const crackedTex = assets.getCrackedScreen(screenVariant);
+          screenMat.map = crackedTex;
+          screenMat.emissiveMap = crackedTex;
           screenMat.emissiveIntensity = 0.22;
           screenMat.needsUpdate = true;
         }
