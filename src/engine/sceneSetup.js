@@ -1,0 +1,550 @@
+import * as THREE from 'three';
+import {
+  createFloorTextures,
+  createWallTexture,
+  createSkylineWindowTexture,
+  createChevronTexture,
+  createDustTexture,
+} from './textures.js';
+
+export const ROOM_W = 14;
+export const ROOM_D = 12;
+export const ROOM_H = 5.2;
+
+export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+    preserveDrawingBuffer: true, // Needed for Photo Mode Save Shot
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#c6d8d2');
+  scene.fog = new THREE.FogExp2('#c6d8d2', 0.016);
+
+  const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 90);
+  camera.position.set(0, 1.66, 4.4);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envDay = buildProceduralEnvMap(pmrem, false);
+  const envNight = buildProceduralEnvMap(pmrem, true);
+  scene.environment = envDay;
+
+  // Lights
+  const hemi = new THREE.HemisphereLight('#f2faf6', '#2c403c', 1.15);
+  scene.add(hemi);
+
+  const sun = new THREE.DirectionalLight('#fff6e8', 2.2);
+  sun.position.set(5.5, 11, 4.2);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 28;
+  const sc = 8.5;
+  sun.shadow.camera.left = -sc;
+  sun.shadow.camera.right = sc;
+  sun.shadow.camera.top = sc;
+  sun.shadow.camera.bottom = -sc;
+  sun.shadow.bias = -0.0006;
+  scene.add(sun);
+
+  const rim = new THREE.DirectionalLight('#7cebd0', 0.65);
+  rim.position.set(-7, 4, -6);
+  scene.add(rim);
+
+  // Night warm overhead practical lights
+  const nightSpots = [];
+  for (const x of [-3.6, 3.6]) {
+    const p = new THREE.PointLight('#ffd6a6', 0, 14, 1.6);
+    p.position.set(x, 4.15, -0.5);
+    scene.add(p);
+    nightSpots.push(p);
+  }
+  const nightCyanGlow = new THREE.PointLight('#2cf2ff', 0, 18, 1.5);
+  nightCyanGlow.position.set(0, 0.9, -4.4);
+  scene.add(nightCyanGlow);
+
+  // Dynamic impact flash lights pool (3 lights, 120ms bursts)
+  const impactLights = [];
+  for (let i = 0; i < 3; i++) {
+    const l = new THREE.PointLight('#d2ff47', 0, 7, 2);
+    l.visible = false;
+    scene.add(l);
+    impactLights.push({ light: l, life: 0, maxLife: 0.14, peak: 8 });
+  }
+  let nextImpactLight = 0;
+
+  function spawnImpactLight(pos, color = '#d2ff47', intensity = 7, duration = 0.14) {
+    const slot = impactLights[nextImpactLight % impactLights.length];
+    nextImpactLight++;
+    slot.light.color.set(color);
+    slot.light.position.set(pos.x, Math.max(0.25, pos.y), pos.z);
+    slot.light.intensity = intensity;
+    slot.light.visible = true;
+    slot.life = duration;
+    slot.maxLife = duration;
+    slot.peak = intensity;
+  }
+
+  // Room architecture
+  const roomGroup = new THREE.Group();
+  const ceilingGroup = new THREE.Group(); // Hidden automatically in Map Mode (M)
+  scene.add(roomGroup);
+  scene.add(ceilingGroup);
+
+  const floorTexDay = createFloorTextures(false);
+  const floorTexNight = createFloorTextures(true);
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: floorTexDay.map,
+    roughnessMap: floorTexDay.roughnessMap,
+    bumpMap: floorTexDay.bumpMap,
+    bumpScale: 0.02,
+    roughness: 0.72,
+    metalness: 0.08,
+    envMapIntensity: 0.45,
+  });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  roomGroup.add(floor);
+
+  // Sub-floor apron slab so overhead map looks solid and architectural
+  const plinthMat = new THREE.MeshStandardMaterial({ color: '#092922', roughness: 0.85, metalness: 0.1 });
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W + 0.8, 0.36, ROOM_D + 0.8), plinthMat);
+  plinth.position.y = -0.19;
+  roomGroup.add(plinth);
+
+  // Walls
+  let wallTexDay = createWallTexture(initialSeed, false);
+  let wallTexNight = createWallTexture(initialSeed, true);
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: wallTexDay,
+    roughness: 0.82,
+    metalness: 0.05,
+  });
+
+  const makeWall = (w, h, x, y, z, ry) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.3), wallMat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = ry;
+    mesh.receiveShadow = true;
+    roomGroup.add(mesh);
+    return mesh;
+  };
+
+  makeWall(ROOM_W + 0.3, ROOM_H, 0, ROOM_H / 2, -ROOM_D / 2 - 0.15, 0); // North
+  makeWall(ROOM_W + 0.3, ROOM_H, 0, ROOM_H / 2, ROOM_D / 2 + 0.15, Math.PI); // South
+  makeWall(ROOM_D + 0.3, ROOM_H, -ROOM_W / 2 - 0.15, ROOM_H / 2, 0, Math.PI / 2); // West
+  makeWall(ROOM_D + 0.3, ROOM_H, ROOM_W / 2 + 0.15, ROOM_H / 2, 0, -Math.PI / 2); // East
+
+  // Architectural sand-concrete corner & bay columns
+  const colMat = new THREE.MeshStandardMaterial({ color: '#b2bcad', roughness: 0.78, metalness: 0.08 });
+  const colPositions = [
+    [-ROOM_W / 2 + 0.12, -ROOM_D / 2 + 0.12],
+    [ROOM_W / 2 - 0.12, -ROOM_D / 2 + 0.12],
+    [-ROOM_W / 2 + 0.12, ROOM_D / 2 - 0.12],
+    [ROOM_W / 2 - 0.12, ROOM_D / 2 - 0.12],
+    [0, -ROOM_D / 2 + 0.08],
+    [-ROOM_W / 2 + 0.08, 0],
+    [ROOM_W / 2 - 0.08, 0],
+  ];
+  for (const [cx, cz] of colPositions) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.38, ROOM_H, 0.38), colMat);
+    col.position.set(cx, ROOM_H / 2, cz);
+    col.castShadow = true;
+    col.receiveShadow = true;
+    roomGroup.add(col);
+  }
+
+  // Tall north industrial skyline window (signature git.gp skyline outside)
+  const skyDayTex = createSkylineWindowTexture(false);
+  const skyNightTex = createSkylineWindowTexture(true);
+  const skyMat = new THREE.MeshBasicMaterial({ map: skyDayTex });
+  const skyWindow = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 2.35), skyMat);
+  skyWindow.position.set(0, 3.25, -ROOM_D / 2 + 0.03);
+  roomGroup.add(skyWindow);
+
+  // Steel window mullions over the skyline view
+  const mullionMat = new THREE.MeshStandardMaterial({ color: '#0b2220', roughness: 0.45, metalness: 0.7 });
+  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.14, 0.14), mullionMat);
+  frameTop.position.set(0, 4.44, -ROOM_D / 2 + 0.06);
+  const frameBot = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.14, 0.18), mullionMat);
+  frameBot.position.set(0, 2.06, -ROOM_D / 2 + 0.06);
+  roomGroup.add(frameTop, frameBot);
+  for (const mx of [-4.32, -2.16, 0, 2.16, 4.32]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.48, 0.14), mullionMat);
+    m.position.set(mx, 3.25, -ROOM_D / 2 + 0.06);
+    roomGroup.add(m);
+  }
+
+  // South observation window + blinking REC indicator
+  const obsGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.8, 1.35),
+    new THREE.MeshStandardMaterial({
+      color: '#0d2624',
+      roughness: 0.08,
+      metalness: 0.85,
+      envMapIntensity: 1.2,
+    })
+  );
+  obsGlass.position.set(0, 3.1, ROOM_D / 2 - 0.03);
+  obsGlass.rotation.y = Math.PI;
+  roomGroup.add(obsGlass);
+
+  const recDotMat = new THREE.MeshBasicMaterial({ color: '#f33919' });
+  const recDot = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 12), recDotMat);
+  recDot.position.set(1.65, 3.92, ROOM_D / 2 - 0.08);
+  roomGroup.add(recDot);
+
+  // Decorative tool rack on west wall
+  const rack = new THREE.Group();
+  rack.position.set(-ROOM_W / 2 + 0.09, 1.65, 2.8);
+  rack.rotation.y = Math.PI / 2;
+  const board = new THREE.Mesh(
+    new THREE.BoxGeometry(1.9, 1.15, 0.06),
+    new THREE.MeshStandardMaterial({ color: '#092922', roughness: 0.7, metalness: 0.3 })
+  );
+  rack.add(board);
+  const railMat = new THREE.MeshStandardMaterial({ color: '#d2ff47', roughness: 0.35, metalness: 0.5 });
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.04, 0.08), railMat);
+  rail.position.y = 0.48;
+  rack.add(rail);
+  for (let i = 0; i < 4; i++) {
+    const silhouette = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.72 - (i % 2) * 0.14, 0.05),
+      new THREE.MeshStandardMaterial({ color: i === 1 ? '#f33919' : '#c6cfca', roughness: 0.4, metalness: 0.75 })
+    );
+    silhouette.position.set(-0.58 + i * 0.38, -0.05, 0.05);
+    rack.add(silhouette);
+  }
+  roomGroup.add(rack);
+
+  // Corner glowing chevron safety signs (git.gp nod)
+  const chevTex = createChevronTexture();
+  const chevMat = new THREE.MeshStandardMaterial({
+    map: chevTex,
+    emissiveMap: chevTex,
+    emissive: new THREE.Color('#d2ff47'),
+    emissiveIntensity: 0.35,
+    roughness: 0.4,
+  });
+  const chevPos = [
+    [-ROOM_W / 2 + 0.05, 1.15, -3.5, Math.PI / 2],
+    [ROOM_W / 2 - 0.05, 1.15, -3.5, -Math.PI / 2],
+    [-ROOM_W / 2 + 0.05, 1.15, -1.2, Math.PI / 2],
+    [ROOM_W / 2 - 0.05, 1.15, -1.2, -Math.PI / 2],
+  ];
+  for (const [x, y, z, ry] of chevPos) {
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.54), chevMat);
+    sign.position.set(x, y, z);
+    sign.rotation.y = ry;
+    roomGroup.add(sign);
+  }
+
+  // Cyan perimeter LED base strips (signature Night Race glow from git.gp)
+  const ledStripMat = new THREE.MeshBasicMaterial({ color: '#2cf2ff' });
+  const ledHalos = [];
+  const makeStrip = (w, d, x, z) => {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), ledStripMat);
+    strip.position.set(x, 0.09, z);
+    roomGroup.add(strip);
+    ledHalos.push(strip);
+  };
+  makeStrip(ROOM_W - 0.35, 0.06, 0, -ROOM_D / 2 + 0.06);
+  makeStrip(ROOM_W - 0.35, 0.06, 0, ROOM_D / 2 - 0.06);
+  makeStrip(0.06, ROOM_D - 0.35, -ROOM_W / 2 + 0.06, 0);
+  makeStrip(0.06, ROOM_D - 0.35, ROOM_W / 2 - 0.06, 0);
+
+  // Subtle floor additive glow strips in night mode
+  const floorGlowMat = new THREE.MeshBasicMaterial({
+    color: '#2cf2ff',
+    transparent: true,
+    opacity: 0.08,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const makeGlowStrip = (w, d, x, z) => {
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(w, d), floorGlowMat);
+    g.rotation.x = -Math.PI / 2;
+    g.position.set(x, 0.008, z);
+    roomGroup.add(g);
+  };
+  makeGlowStrip(ROOM_W - 0.4, 0.72, 0, -ROOM_D / 2 + 0.38);
+  makeGlowStrip(ROOM_W - 0.4, 0.72, 0, ROOM_D / 2 - 0.38);
+  makeGlowStrip(0.72, ROOM_D - 0.4, -ROOM_W / 2 + 0.38, 0);
+  makeGlowStrip(0.72, ROOM_D - 0.4, ROOM_W / 2 - 0.38, 0);
+
+  // Steel base guardrails / skirting
+  const railBaseMat = new THREE.MeshStandardMaterial({ color: '#1b3531', roughness: 0.45, metalness: 0.55 });
+  const skirtN = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.24, 0.14), railBaseMat);
+  skirtN.position.set(0, 0.12, -ROOM_D / 2 + 0.07);
+  const skirtS = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.24, 0.14), railBaseMat);
+  skirtS.position.set(0, 0.12, ROOM_D / 2 - 0.07);
+  const skirtW = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, ROOM_D), railBaseMat);
+  skirtW.position.set(-ROOM_W / 2 + 0.07, 0.12, 0);
+  const skirtE = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, ROOM_D), railBaseMat);
+  skirtE.position.set(ROOM_W / 2 - 0.07, 0.12, 0);
+  roomGroup.add(skirtN, skirtS, skirtW, skirtE);
+
+  // Ceiling + industrial trusses + skylight volumetric shafts (hidden in Room Map)
+  const ceilMat = new THREE.MeshStandardMaterial({ color: '#263432', roughness: 0.9, side: THREE.DoubleSide });
+  const ceilMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W + 0.4, ROOM_D + 0.4), ceilMat);
+  ceilMesh.rotation.x = Math.PI / 2;
+  ceilMesh.position.y = ROOM_H;
+  ceilingGroup.add(ceilMesh);
+
+  const trussMat = new THREE.MeshStandardMaterial({ color: '#122220', roughness: 0.55, metalness: 0.72 });
+  for (let z = -4.2; z <= 4.21; z += 2.8) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.26, 0.22), trussMat);
+    beam.position.set(0, ROOM_H - 0.18, z);
+    ceilingGroup.add(beam);
+  }
+  // Skylight panels & translucent sunbeams for Day mode
+  const skylightMat = new THREE.MeshBasicMaterial({ color: '#e6f3ef' });
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: '#eef8e8',
+    transparent: true,
+    opacity: 0.042,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const dayBeams = [];
+  for (const sx of [-3.4, 0, 3.4]) {
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 4.4), skylightMat);
+    panel.rotation.x = Math.PI / 2;
+    panel.position.set(sx, ROOM_H - 0.02, -0.5);
+    ceilingGroup.add(panel);
+
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.35, 4.8, 12, 1, true), beamMat);
+    cone.position.set(sx, ROOM_H - 2.45, -0.5);
+    cone.rotation.z = -0.14;
+    ceilingGroup.add(cone);
+    dayBeams.push(cone);
+  }
+
+  // Caged overhead warm practical light tubes
+  const tubeMat = new THREE.MeshBasicMaterial({ color: '#fff3da' });
+  for (const lx of [-3.6, 3.6]) {
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.34), trussMat);
+    housing.position.set(lx, ROOM_H - 0.45, -0.5);
+    const tube = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.06, 0.16), tubeMat);
+    tube.position.set(lx, ROOM_H - 0.52, -0.5);
+    ceilingGroup.add(housing, tube);
+  }
+
+  // Ambient floating dust motes (golden in Day, cyan-lime in Night)
+  const dustCount = 180;
+  const dustPositions = new Float32Array(dustCount * 3);
+  for (let i = 0; i < dustCount; i++) {
+    dustPositions[i * 3] = (Math.random() - 0.5) * (ROOM_W - 1.2);
+    dustPositions[i * 3 + 1] = 0.4 + Math.random() * (ROOM_H - 0.9);
+    dustPositions[i * 3 + 2] = (Math.random() - 0.5) * (ROOM_D - 1.2);
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+  const dustMat = new THREE.PointsMaterial({
+    size: 0.12,
+    map: createDustTexture(),
+    color: '#ffe6a3',
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const dustPoints = new THREE.Points(dustGeo, dustMat);
+  scene.add(dustPoints);
+
+  let isNightMode = false;
+  let graphicsMode = 'auto';
+
+  function setNightMode(enabled) {
+    isNightMode = Boolean(enabled);
+    if (isNightMode) {
+      scene.background.set('#061318');
+      scene.fog.color.set('#081a21');
+      scene.fog.density = 0.022;
+      scene.environment = envNight;
+      hemi.color.set('#5c96aa');
+      hemi.groundColor.set('#142a30');
+      hemi.intensity = 0.82;
+      sun.color.set('#7dc3ff');
+      sun.intensity = 0.68;
+      rim.color.set('#2cf2ff');
+      rim.intensity = 1.0;
+      nightSpots.forEach((p) => { p.intensity = 22; });
+      nightCyanGlow.intensity = 11;
+      floorMat.map = floorTexNight.map;
+      floorMat.roughnessMap = floorTexNight.roughnessMap;
+      floorMat.bumpMap = floorTexNight.bumpMap;
+      floorMat.roughness = 0.3;
+      floorMat.metalness = 0.28;
+      floorMat.envMapIntensity = 1.3;
+      wallMat.map = wallTexNight;
+      skyMat.map = skyNightTex;
+      chevMat.emissiveIntensity = 1.65;
+      ledStripMat.color.set('#2cf2ff');
+      floorGlowMat.opacity = 0.28;
+      skylightMat.color.set('#0d1c29');
+      tubeMat.color.set('#ffdfa8');
+      dayBeams.forEach((b) => { b.visible = false; });
+      dustMat.color.set('#44f5ff');
+      dustMat.opacity = 0.5;
+      renderer.toneMappingExposure = 1.18;
+    } else {
+      scene.background.set('#c6d8d2');
+      scene.fog.color.set('#c6d8d2');
+      scene.fog.density = 0.015;
+      scene.environment = envDay;
+      hemi.color.set('#f2faf6');
+      hemi.groundColor.set('#2c403c');
+      hemi.intensity = 1.18;
+      sun.color.set('#fff6e8');
+      sun.intensity = 2.25;
+      rim.color.set('#7cebd0');
+      rim.intensity = 0.65;
+      nightSpots.forEach((p) => { p.intensity = 0; });
+      nightCyanGlow.intensity = 0;
+      floorMat.map = floorTexDay.map;
+      floorMat.roughnessMap = floorTexDay.roughnessMap;
+      floorMat.bumpMap = floorTexDay.bumpMap;
+      floorMat.roughness = 0.72;
+      floorMat.metalness = 0.08;
+      floorMat.envMapIntensity = 0.48;
+      wallMat.map = wallTexDay;
+      skyMat.map = skyDayTex;
+      chevMat.emissiveIntensity = 0.35;
+      ledStripMat.color.set('#1f7d6e');
+      floorGlowMat.opacity = 0.04;
+      skylightMat.color.set('#e8f4f0');
+      tubeMat.color.set('#e6ecea');
+      dayBeams.forEach((b) => { b.visible = true; });
+      dustMat.color.set('#ffe6a3');
+      dustMat.opacity = 0.4;
+      renderer.toneMappingExposure = 1.06;
+    }
+    floorMat.needsUpdate = true;
+    wallMat.needsUpdate = true;
+    skyMat.needsUpdate = true;
+  }
+
+  function updateSeedLabel(seedLabel) {
+    const prevDay = wallTexDay;
+    const prevNight = wallTexNight;
+    wallTexDay = createWallTexture(seedLabel, false);
+    wallTexNight = createWallTexture(seedLabel, true);
+    wallMat.map = isNightMode ? wallTexNight : wallTexDay;
+    wallMat.needsUpdate = true;
+    prevDay.dispose();
+    prevNight.dispose();
+  }
+
+  function applyGraphicsQuality(mode) {
+    graphicsMode = mode || 'auto';
+    const dpr = window.devicePixelRatio || 1;
+    if (graphicsMode === 'low') {
+      renderer.setPixelRatio(1);
+      renderer.shadowMap.enabled = false;
+      dustPoints.visible = false;
+    } else if (graphicsMode === 'high') {
+      renderer.setPixelRatio(Math.min(dpr, 2));
+      renderer.shadowMap.enabled = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+      dustPoints.visible = true;
+    } else {
+      renderer.setPixelRatio(Math.min(dpr, 1.5));
+      renderer.shadowMap.enabled = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+      dustPoints.visible = true;
+    }
+  }
+
+  function resize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  }
+
+  function updateAtmosphere(dt, elapsed) {
+    recDotMat.color.set(Math.sin(elapsed * 4.5) > 0 ? '#f33919' : '#4a120a');
+    if (dustPoints.visible) {
+      const pos = dustGeo.attributes.position.array;
+      for (let i = 0; i < dustCount; i++) {
+        pos[i * 3 + 1] += Math.sin(elapsed * 0.7 + i) * dt * 0.08;
+        pos[i * 3] += Math.cos(elapsed * 0.4 + i * 1.3) * dt * 0.04;
+      }
+      dustGeo.attributes.position.needsUpdate = true;
+    }
+    for (const slot of impactLights) {
+      if (slot.life > 0) {
+        slot.life = Math.max(0, slot.life - dt);
+        slot.light.intensity = slot.peak * (slot.life / slot.maxLife);
+        if (slot.life === 0) slot.light.visible = false;
+      }
+    }
+  }
+
+  setNightMode(false);
+  applyGraphicsQuality('auto');
+
+  return {
+    renderer,
+    scene,
+    camera,
+    roomGroup,
+    ceilingGroup,
+    spawnImpactLight,
+    setNightMode,
+    updateSeedLabel,
+    applyGraphicsQuality,
+    resize,
+    updateAtmosphere,
+    isNight: () => isNightMode,
+    getGraphicsMode: () => graphicsMode,
+  };
+}
+
+function buildProceduralEnvMap(pmrem, isNight) {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(isNight ? '#08171d' : '#c8ddd6');
+
+  const panelGeo = new THREE.PlaneGeometry(10, 2.5);
+  const topLight = new THREE.Mesh(
+    new THREE.PlaneGeometry(14, 14),
+    new THREE.MeshBasicMaterial({ color: isNight ? '#1b3642' : '#f4faf7', side: THREE.DoubleSide })
+  );
+  topLight.rotation.x = Math.PI / 2;
+  topLight.position.y = 6;
+  envScene.add(topLight);
+
+  if (isNight) {
+    const cyanA = new THREE.Mesh(panelGeo, new THREE.MeshBasicMaterial({ color: '#2cf2ff', side: THREE.DoubleSide }));
+    cyanA.position.set(0, 1.2, -6);
+    const limeB = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.2), new THREE.MeshBasicMaterial({ color: '#d2ff47', side: THREE.DoubleSide }));
+    limeB.position.set(6, 2.6, 0);
+    limeB.rotation.y = Math.PI / 2;
+    const redC = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.2), new THREE.MeshBasicMaterial({ color: '#f33919', side: THREE.DoubleSide }));
+    redC.position.set(-6, 2.2, 0);
+    redC.rotation.y = Math.PI / 2;
+    envScene.add(cyanA, limeB, redC);
+  } else {
+    const warm = new THREE.Mesh(panelGeo, new THREE.MeshBasicMaterial({ color: '#fff3dd', side: THREE.DoubleSide }));
+    warm.position.set(5, 4, 4);
+    warm.lookAt(0, 0, 0);
+    envScene.add(warm);
+  }
+
+  const rt = pmrem.fromScene(envScene, 0.04);
+  return rt.texture;
+}

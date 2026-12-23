@@ -1,0 +1,1034 @@
+import * as THREE from 'three';
+import { createRoomEnvironment, ROOM_W, ROOM_D } from './engine/sceneSetup.js';
+import { buildRoomLayout, spawnSupplyDrop } from './rooms/roomLayouts.js';
+import { createDebrisSystem } from './physics/debrisSystem.js';
+import { createDestructionEngine } from './physics/destructionEngine.js';
+import { createWeaponSystem } from './weapons/weaponSystem.js';
+import { createSoundEngine } from './audio/soundEngine.js';
+import { createHudCanvas } from './ui/hudCanvas.js';
+import { ROOM_PRESETS, GAME_MODES, COPY } from './utils/i18n.js';
+
+const STORAGE_KEY = 'smash_rm_records_v1';
+const SETTINGS_KEY = 'smash_rm_settings_v1';
+
+// Core state
+const state = {
+  screen: 'landing', // 'landing' | 'playing' | 'photo' | 'map' | 'paused' | 'invoice'
+  roomId: 'office',
+  mode: 'free',
+  seed: 'DEMO',
+  lang: 'es',
+  sound: true,
+  music: false,
+  night: false,
+  reducedMotion: false,
+  graphics: 'auto',
+  cameraMode: 0, // 0=FP, 1=TP, 2=Wide
+  yaw: 0,
+  pitch: -0.06,
+  playerPos: new THREE.Vector3(0, 1.62, 3.6),
+  aimX: window.innerWidth * 0.5,
+  aimY: window.innerHeight * 0.5,
+  cursorOnCanvas: false,
+  pointerLocked: false,
+  combo: 0,
+  comboTimer: 0,
+  bestCombo: 0,
+  fury: 0,
+  furyActive: false,
+  furyTimeLeft: 0,
+  elapsedRun: 0,
+  timeRemaining: 60,
+  hitstop: 0,
+  shake: 0,
+  targetProp: null,
+  hoverMapProp: null,
+  photoPreset: 'action',
+  mapPreset: 'room',
+};
+
+// Orbit camera state for Photo & Map modes
+const orbit = {
+  theta: 0.45,
+  phi: 1.25,
+  radius: 4.5,
+  target: new THREE.Vector3(0, 1.1, -1.2),
+  dragging: false,
+  lastX: 0,
+  lastY: 0,
+};
+
+// Load saved settings
+try {
+  const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+  if (saved.lang === 'en' || saved.lang === 'es') state.lang = saved.lang;
+  if (typeof saved.sound === 'boolean') state.sound = saved.sound;
+  if (typeof saved.music === 'boolean') state.music = saved.music;
+  if (typeof saved.night === 'boolean') state.night = saved.night;
+  if (typeof saved.reducedMotion === 'boolean') state.reducedMotion = saved.reducedMotion;
+  if (['auto', 'high', 'low'].includes(saved.graphics)) state.graphics = saved.graphics;
+} catch {}
+
+// DOM references
+const $ = (id) => document.getElementById(id);
+const canvas3d = $('screen');
+const canvasHud = $('hud');
+const landingEl = $('landing');
+const gameUiEl = $('game-ui');
+const photoUiEl = $('photo-ui');
+const mapUiEl = $('map-ui');
+const mapTooltipEl = $('map-tooltip');
+const toastEl = $('toast');
+
+// Subsystems
+const env = createRoomEnvironment(canvas3d, state.seed);
+const { scene, camera, renderer, ceilingGroup } = env;
+const debris = createDebrisSystem(scene);
+const sound = createSoundEngine();
+const hud = createHudCanvas(canvasHud);
+const weapons = createWeaponSystem(scene, camera);
+scene.add(camera);
+
+sound.setSoundEnabled(state.sound);
+sound.setMusicEnabled(state.music);
+env.setNightMode(state.night);
+env.applyGraphicsQuality(state.graphics);
+
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), 2100);
+}
+
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      lang: state.lang,
+      sound: state.sound,
+      music: state.music,
+      night: state.night,
+      reducedMotion: state.reducedMotion,
+      graphics: state.graphics,
+    }));
+  } catch {}
+}
+
+function loadRecords() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { return {}; }
+}
+
+function saveRecord(key, value) {
+  const recs = loadRecords();
+  const prev = recs[key] || 0;
+  const isNew = value > prev;
+  if (isNew) {
+    recs[key] = value;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(recs)); } catch {}
+  }
+  return { best: Math.max(prev, value), isNew };
+}
+
+function registerHitJuice(amount, prop, pos, isDestroy, isChain, isCrit) {
+  const t = COPY[state.lang];
+  if (isDestroy) {
+    state.combo++;
+    state.comboTimer = 2.8;
+    if (state.combo > state.bestCombo) state.bestCombo = state.combo;
+    sound.setCombo(state.combo);
+    if (!state.furyActive) {
+      state.fury = Math.min(100, state.fury + (prop.value >= 400 ? 18 : 11) + (isChain ? 5 : 0));
+    }
+    const mult = state.furyActive ? 2 : 1;
+    const subParts = [];
+    if (isChain) subParts.push(t.chain);
+    if (isCrit) subParts.push(t.crit);
+    if (state.combo >= 3) subParts.push(`×${state.combo}`);
+    hud.addFloatingText(`+$${prop.value * mult}`, subParts.join(' · '), isCrit || state.furyActive ? '#d2ff47' : '#f33919');
+    if (isCrit || prop.value >= 450) {
+      hud.triggerFlash(state.furyActive ? '#d2ff47' : '#f33919', 0.2);
+    }
+    env.spawnImpactLight(pos, isCrit || state.furyActive ? '#d2ff47' : prop.material === 'glass' ? '#7cf7ee' : '#ff9944', isDestroy ? 9 : 4.5);
+  } else {
+    env.spawnImpactLight(pos, isCrit ? '#d2ff47' : '#ffbb66', 4.2, 0.1);
+  }
+  sound.playImpact(prop.material, isDestroy, isCrit);
+}
+
+const destruction = createDestructionEngine(scene, debris, {
+  onPropDamaged(prop, pos, dmg, isCrit) {
+    registerHitJuice(dmg, prop, pos, false, false, isCrit);
+  },
+  onPropDestroyed(prop, pos, isChain, isCrit) {
+    registerHitJuice(prop.value, prop, pos, true, isChain, isCrit);
+    const stats = destruction.getStats();
+    if (state.screen === 'playing' && state.mode === 'clear' && stats.remainingCount === 0) {
+      finishRun();
+    }
+  },
+  onHiss(prop, pos) {
+    sound.playHiss();
+    env.spawnImpactLight(pos, '#f33919', 7, 0.25);
+  },
+  onExplosion(pos) {
+    sound.playExplosion();
+    env.spawnImpactLight(pos, '#ff731d', 24, 0.28);
+    hud.triggerFlash('#ff731d', 0.42);
+    if (!state.reducedMotion) state.shake = Math.max(state.shake, 0.34);
+    state.hitstop = Math.max(state.hitstop, 0.055);
+  },
+  onPickup() {
+    showToast(state.lang === 'en' ? 'Holding object — Right-click to throw!' : 'Objeto en mano — Clic der. para lanzar');
+  },
+  onThrow() {
+    sound.playSwing(true);
+  },
+});
+
+function syncQualityToDebris() {
+  const scale = state.graphics === 'low' ? 0.5 : state.graphics === 'high' ? 1.25 : 0.9;
+  destruction.setQualityScale(scale);
+}
+syncQualityToDebris();
+
+// Build initial scene behind landing
+function loadRoom(presetId, seedText) {
+  state.roomId = presetId;
+  state.seed = (seedText || 'DEMO').trim().toUpperCase().slice(0, 20) || 'DEMO';
+  env.updateSeedLabel(state.seed);
+  debris.clear();
+  const layout = buildRoomLayout(state.roomId, state.seed);
+  destruction.loadProps(layout);
+
+  // Reset player & run telemetry
+  state.playerPos.set(0, 1.62, 3.6);
+  state.yaw = 0;
+  state.pitch = -0.05;
+  state.aimX = window.innerWidth * 0.5;
+  state.aimY = window.innerHeight * 0.5;
+  state.combo = 0;
+  state.comboTimer = 0;
+  state.bestCombo = 0;
+  state.fury = 0;
+  state.furyActive = false;
+  state.furyTimeLeft = 0;
+  state.elapsedRun = 0;
+  state.timeRemaining = 60;
+  state.hitstop = 0;
+  state.shake = 0;
+  weapons.cancelCharge();
+  sound.setCombo(0);
+}
+
+loadRoom(state.roomId, state.seed);
+
+// Render UI copy & dynamic chips
+function renderChips() {
+  const t = COPY[state.lang];
+  const roomChips = $('room-chips');
+  roomChips.innerHTML = '';
+  for (const r of ROOM_PRESETS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `chip${state.roomId === r.id ? ' active' : ''}`;
+    b.textContent = state.lang === 'en' ? r.labelEn : r.labelEs;
+    b.addEventListener('click', () => {
+      state.roomId = r.id;
+      renderChips();
+      loadRoom(state.roomId, $('seed-input').value || 'DEMO');
+    });
+    roomChips.appendChild(b);
+  }
+  const activeRoom = ROOM_PRESETS.find((r) => r.id === state.roomId) || ROOM_PRESETS[0];
+  $('preset-desc').textContent = state.lang === 'en' ? activeRoom.descEn : activeRoom.descEs;
+
+  const modeChips = $('mode-chips');
+  modeChips.innerHTML = '';
+  for (const m of GAME_MODES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `chip mode-chip${state.mode === m.id ? ' active' : ''}`;
+    b.textContent = state.lang === 'en' ? m.labelEn : m.labelEs;
+    b.title = state.lang === 'en' ? m.descEn : m.descEs;
+    b.addEventListener('click', () => {
+      state.mode = m.id;
+      renderChips();
+    });
+    modeChips.appendChild(b);
+  }
+
+  // Weapon dock
+  const dock = $('weapon-dock');
+  dock.innerHTML = '';
+  for (const w of t.weapons) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `weapon-slot${weapons.getActiveId() === w.id ? ' active' : ''}`;
+    b.innerHTML = `<span class="wk">${w.key}</span><span class="w-name">${w.name}</span>`;
+    b.addEventListener('click', () => {
+      weapons.setWeapon(w.id);
+      renderChips();
+    });
+    dock.appendChild(b);
+  }
+
+  // Photo & Map presets
+  const pStrip = $('photo-presets');
+  pStrip.innerHTML = '';
+  for (const p of t.presetsPhoto) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `preset-btn${state.photoPreset === p.id ? ' active' : ''}`;
+    b.textContent = p.label;
+    b.addEventListener('click', () => applyPhotoPreset(p.id));
+    pStrip.appendChild(b);
+  }
+
+  const mStrip = $('map-presets');
+  mStrip.innerHTML = '';
+  for (const p of t.presetsMap) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `preset-btn${state.mapPreset === p.id ? ' active' : ''}`;
+    b.textContent = p.label;
+    b.addEventListener('click', () => applyMapPreset(p.id));
+    mStrip.appendChild(b);
+  }
+}
+
+function applyCopy() {
+  const t = COPY[state.lang];
+  $('landing-tagline').textContent = t.tagline;
+  $('seed-input').placeholder = t.inputPlaceholder;
+  $('enter-label').textContent = t.enterBtn;
+  $('demo-btn').textContent = t.demoLink;
+  $('menu-how').textContent = t.menuHow;
+  $('menu-settings').textContent = t.menuSettings;
+  $('menu-night').textContent = state.night ? t.menuDay : t.menuNight;
+  $('photo-title').textContent = t.photoModeTitle;
+  $('map-title').textContent = t.mapModeTitle;
+  $('photo-map-btn').textContent = t.mapBtn;
+  $('map-photo-btn').textContent = t.photoBtn;
+  $('photo-resume-btn').textContent = `▶ ${t.resume}`;
+  $('map-resume-btn').textContent = `▶ ${t.resume}`;
+  $('photo-save-btn').textContent = `↓ ${t.saveShot}`;
+  $('photo-drag').textContent = t.dragOrbit;
+  $('map-hover-hint').textContent = t.hoverInspect;
+  $('how-title').textContent = t.howTitle;
+  $('settings-title').textContent = t.settingsTitle;
+  $('lbl-sound').textContent = t.sound;
+  $('lbl-music').textContent = t.music;
+  $('lbl-night').textContent = t.nightMode;
+  $('lbl-motion').textContent = t.reducedMotion;
+  $('lbl-graphics').textContent = t.graphics;
+  $('lbl-lang').textContent = t.language;
+  $('pause-title').textContent = t.pausedTitle;
+  $('pause-resume-btn').textContent = t.resume;
+  $('pause-restart-btn').textContent = t.restart;
+  $('pause-crate-btn').textContent = t.spawnCrate;
+  $('pause-leave-btn').textContent = t.leaveRoom;
+  $('pause-cam-btn').textContent = `${t.cameraLabel}: ${t.camNames[state.cameraMode]}`;
+  $('hud-night-btn').textContent = state.night ? (state.lang === 'en' ? 'Day' : 'Día') : (state.lang === 'en' ? 'Night' : 'Noche');
+  $('hud-night-btn').classList.toggle('lit', state.night);
+  $('invoice-title').textContent = t.invoiceTitle;
+  $('inv-again-btn').textContent = t.playAgain;
+  $('inv-home-btn').textContent = t.backHome;
+  $('inv-lbl-room').textContent = t.roomLabel;
+  $('inv-lbl-combo').textContent = t.bestComboLabel;
+  $('inv-lbl-shards').textContent = t.shardsLabel;
+  $('inv-lbl-best').textContent = t.bestRecord;
+  $('tog-sound').classList.toggle('on', state.sound);
+  $('tog-music').classList.toggle('on', state.music);
+  $('tog-night').classList.toggle('on', state.night);
+  $('tog-motion').classList.toggle('on', state.reducedMotion);
+  $('sel-graphics').value = state.graphics;
+  $('sel-lang').value = state.lang;
+  renderChips();
+}
+
+function getRoomFullName() {
+  const r = ROOM_PRESETS.find((p) => p.id === state.roomId) || ROOM_PRESETS[0];
+  return state.lang === 'en' ? r.fullEn : r.fullEs;
+}
+
+function setScreen(next) {
+  state.screen = next;
+  ceilingGroup.visible = next !== 'map';
+  landingEl.classList.toggle('hidden', next !== 'landing');
+  gameUiEl.classList.toggle('active', next === 'playing');
+  $('touch-pads').classList.toggle('active', next === 'playing');
+  photoUiEl.classList.toggle('active', next === 'photo');
+  mapUiEl.classList.toggle('active', next === 'map');
+  mapTooltipEl.style.display = 'none';
+  $('modal-pause').classList.toggle('open', next === 'paused');
+  $('modal-invoice').classList.toggle('open', next === 'invoice');
+
+  if (next === 'photo') {
+    const t = COPY[state.lang];
+    const st = destruction.getStats();
+    $('photo-sub').textContent = `${getRoomFullName()} · ${t.pausedTag}`;
+    $('photo-stats').textContent = `$${Math.round(st.destroyedValue).toLocaleString()} · ${Math.round(st.percent)}%`;
+    applyPhotoPreset(state.photoPreset);
+  } else if (next === 'map') {
+    const t = COPY[state.lang];
+    const st = destruction.getStats();
+    $('map-sub').textContent = `${getRoomFullName()} · ${t.overviewTag}`;
+    $('map-stats').textContent = `${st.remainingCount}/${st.totalCount} ${t.intact.toUpperCase()}`;
+    applyMapPreset(state.mapPreset);
+  }
+}
+
+function enterGame(seedText) {
+  sound.unlock();
+  loadRoom(state.roomId, seedText || 'DEMO');
+  $('menu-popover').classList.remove('open');
+  setScreen('playing');
+}
+
+function finishRun() {
+  const st = destruction.getStats();
+  const key = `${state.roomId}:${state.mode}`;
+  const rec = saveRecord(key, Math.round(st.destroyedValue));
+  $('inv-total').textContent = `$${Math.round(st.destroyedValue).toLocaleString()}`;
+  $('inv-room').textContent = `${getRoomFullName()} (${state.seed})`;
+  const mins = Math.floor(state.elapsedRun / 60);
+  const secs = (state.elapsedRun % 60).toFixed(2).padStart(5, '0');
+  $('inv-time').textContent = `${mins}:${secs}`;
+  $('inv-pct').textContent = `${Math.round(st.percent)}%`;
+  $('inv-combo').textContent = `×${state.bestCombo}`;
+  $('inv-shards').textContent = debris.getTotalCount().toLocaleString();
+  $('inv-best').textContent = `$${Math.round(rec.best).toLocaleString()}`;
+  $('invoice-record-badge').style.display = rec.isNew ? 'inline-block' : 'none';
+  setScreen('invoice');
+}
+
+// Photo Mode presets
+function applyPhotoPreset(id) {
+  state.photoPreset = id;
+  orbit.target.set(state.playerPos.x, 1.15, state.playerPos.z - 2.1);
+  if (id === 'action') {
+    orbit.theta = state.yaw + 0.55;
+    orbit.phi = 1.28;
+    orbit.radius = 4.2;
+  } else if (id === 'front') {
+    orbit.theta = state.yaw + Math.PI;
+    orbit.phi = 1.32;
+    orbit.radius = 3.8;
+    orbit.target.set(state.playerPos.x, 1.15, state.playerPos.z);
+  } else if (id === 'detail') {
+    orbit.theta = state.yaw + 0.25;
+    orbit.phi = 1.38;
+    orbit.radius = 2.0;
+    orbit.target.set(state.playerPos.x, 1.25, state.playerPos.z - 0.8);
+  } else {
+    orbit.theta = 0.72;
+    orbit.phi = 1.15;
+    orbit.radius = 7.6;
+    orbit.target.set(0, 0.9, -1.2);
+  }
+  renderChips();
+}
+
+// Room Map presets
+function applyMapPreset(id) {
+  state.mapPreset = id;
+  if (id === 'room') {
+    orbit.target.set(0, 0, -0.5);
+    orbit.theta = 0;
+    orbit.phi = 0.34;
+    orbit.radius = 15.5;
+  } else if (id === 'player') {
+    orbit.target.set(state.playerPos.x, 0.8, state.playerPos.z);
+    orbit.theta = state.yaw + 0.3;
+    orbit.phi = 0.72;
+    orbit.radius = 7.2;
+  } else if (id === 'intact') {
+    const first = destruction.props.find((p) => !p.destroyed);
+    if (first) orbit.target.copy(first.mesh.position);
+    else orbit.target.set(0, 0.5, -1.4);
+    orbit.theta = 0.55;
+    orbit.phi = 0.65;
+    orbit.radius = 6.2;
+  } else if (id === 'chaos') {
+    orbit.target.set(0, 0.4, -1.5);
+    orbit.theta = -0.6;
+    orbit.phi = 0.68;
+    orbit.radius = 9.0;
+  } else {
+    orbit.target.set(0, 0.6, -1.0);
+    orbit.theta = 0.78;
+    orbit.phi = 0.82;
+    orbit.radius = 12.2;
+  }
+  renderChips();
+}
+
+function toggleNight() {
+  state.night = !state.night;
+  env.setNightMode(state.night);
+  saveSettings();
+  applyCopy();
+  showToast(state.night ? (state.lang === 'en' ? 'Neon Night enabled' : 'Modo Noche Neón') : (state.lang === 'en' ? 'Daylight mode' : 'Modo Día'));
+}
+
+function activateFury() {
+  if (state.furyActive || state.fury < 100) return;
+  state.fury = 0;
+  state.furyActive = true;
+  state.furyTimeLeft = 7.0;
+  sound.playFuryStart();
+  hud.triggerFlash('#d2ff47', 0.38);
+  showToast(COPY[state.lang].furyActive);
+}
+
+// Compute aim ray directly from reticle coordinates (works with or without Pointer Lock!)
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const camDir = new THREE.Vector3();
+
+function getAimRay() {
+  if (state.pointerLocked || state.cameraMode !== 0) {
+    ndc.set(0, 0);
+  } else {
+    ndc.set((state.aimX / window.innerWidth) * 2 - 1, -(state.aimY / window.innerHeight) * 2 + 1);
+  }
+  raycaster.setFromCamera(ndc, camera);
+  return raycaster.ray;
+}
+
+function performReleaseAttack() {
+  const res = weapons.releaseAttack();
+  if (!res) return;
+  sound.unlock();
+  const { spec, chargedRatio, isChargedCrit } = res;
+  const ray = getAimRay();
+  camDir.copy(ray.direction).normalize();
+
+  if (spec.isLauncher) {
+    sound.playSwing(true);
+    destruction.pickupOrThrow({ origin: new THREE.Vector3(0, -99, 0), direction: camDir }, state.playerPos, camDir);
+    if (!state.reducedMotion) state.shake = Math.max(state.shake, spec.shake);
+    return;
+  }
+
+  sound.playSwing(isChargedCrit || spec.id === 'sledge');
+
+  // Direct targeted ray hit first so clicking on any object feels ultra precise!
+  const furyMult = state.furyActive ? 2.0 : 1.0;
+  const baseDmg = spec.damage * (1 + chargedRatio * (spec.chargeMult - 1)) * furyMult;
+  const directHit = destruction.raycastProps(ray, spec.reach + 1.15);
+
+  let hitAny = false;
+  let killedAny = false;
+  if (directHit) {
+    const bonus = directHit.prop.material === 'glass' ? (spec.glassBonus || 1) : 1;
+    const k = destruction.damageProp(directHit.prop, baseDmg * bonus, directHit.point, camDir, { isCrit: isChargedCrit || bonus > 1.5 });
+    hitAny = true;
+    killedAny = k;
+  }
+
+  // Wide melee sweep for smashing clusters (bottles, keyboards, cups)
+  const sweepHits = destruction.meleeSweep(state.playerPos, camDir, spec.reach, spec.arcDot, baseDmg * 0.85, {
+    isCrit: isChargedCrit,
+    isChain: hitAny,
+  });
+  if (sweepHits.length > 0) {
+    hitAny = true;
+    if (sweepHits.some((h) => h.killed)) killedAny = true;
+  }
+
+  // Sledgehammer radial shockwave!
+  if (spec.shockwave && directHit) {
+    destruction.meleeSweep(directHit.point, new THREE.Vector3(0, 0.4, -1).normalize(), spec.shockwave, -1, 32 * furyMult, {
+      isChain: true,
+      isCrit: isChargedCrit,
+    });
+  }
+
+  if (hitAny) {
+    if (!state.reducedMotion) state.shake = Math.max(state.shake, spec.shake * (isChargedCrit ? 1.6 : 1));
+    state.hitstop = Math.max(state.hitstop, killedAny ? spec.hitstop : spec.hitstop * 0.45);
+  }
+}
+
+// Input state
+const keys = new Set();
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  keys.add(k);
+
+  if (k === 'escape' || k === 'p') {
+    if ($('modal-how').classList.contains('open')) { $('modal-how').classList.remove('open'); return; }
+    if ($('modal-settings').classList.contains('open')) { $('modal-settings').classList.remove('open'); return; }
+    if (state.screen === 'playing') setScreen('paused');
+    else if (state.screen === 'paused' || state.screen === 'photo' || state.screen === 'map') setScreen('playing');
+    return;
+  }
+  if (state.screen === 'landing') return;
+
+  if (k === 'f') {
+    setScreen(state.screen === 'photo' ? 'playing' : 'photo');
+  } else if (k === 'm') {
+    setScreen(state.screen === 'map' ? 'playing' : 'map');
+  } else if (k === 'n') {
+    toggleNight();
+  } else if (state.screen === 'playing') {
+    if (k === '1') { weapons.setWeapon('bat'); renderChips(); }
+    else if (k === '2') { weapons.setWeapon('sledge'); renderChips(); }
+    else if (k === '3') { weapons.setWeapon('crowbar'); renderChips(); }
+    else if (k === '4') { weapons.setWeapon('launcher'); renderChips(); }
+    else if (k === 'v') {
+      state.cameraMode = (state.cameraMode + 1) % 3;
+      const t = COPY[state.lang];
+      showToast(`${t.cameraLabel}: ${t.camNames[state.cameraMode]}`);
+      $('pause-cam-btn').textContent = `${t.cameraLabel}: ${t.camNames[state.cameraMode]}`;
+    } else if (k === 'e') {
+      activateFury();
+    } else if (k === 't') {
+      sound.unlock();
+      destruction.pickupOrThrow(getAimRay(), state.playerPos, getAimRay().direction);
+    } else if (k === 'g' && state.mode === 'free') {
+      const drop = spawnSupplyDrop(state.seed);
+      destruction.addProps(drop);
+      showToast(state.lang === 'en' ? 'Supply crate dropped!' : '¡Caja de objetos lanzada!');
+    } else if (k === 'r') {
+      loadRoom(state.roomId, state.seed);
+      showToast(state.lang === 'en' ? 'Room reset' : 'Cuarto reiniciado');
+    } else if (k === 'l') {
+      try { canvas3d.requestPointerLock?.()?.catch?.(() => {}); } catch {}
+    } else if (k === ' ') {
+      e.preventDefault();
+      if (!e.repeat) weapons.startCharge();
+    }
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  keys.delete(k);
+  if (k === ' ' && state.screen === 'playing' && weapons.isCharging()) {
+    performReleaseAttack();
+  }
+});
+
+document.addEventListener('pointerlockchange', () => {
+  state.pointerLocked = document.pointerLockElement === canvas3d;
+  if (state.pointerLocked) {
+    state.aimX = window.innerWidth * 0.5;
+    state.aimY = window.innerHeight * 0.5;
+  }
+});
+
+// Mouse / touch interaction on 3D canvas
+canvas3d.addEventListener('contextmenu', (e) => e.preventDefault());
+
+canvas3d.addEventListener('pointerdown', (e) => {
+  sound.unlock();
+  if (state.screen === 'photo' || state.screen === 'map') {
+    orbit.dragging = true;
+    orbit.lastX = e.clientX;
+    orbit.lastY = e.clientY;
+    canvas3d.setPointerCapture?.(e.pointerId);
+    return;
+  }
+  if (state.screen !== 'playing') return;
+
+  if (e.button === 2) {
+    orbit.dragging = true;
+    orbit.lastX = e.clientX;
+    orbit.lastY = e.clientY;
+    // Also pickup/throw on quick right click
+    const ray = getAimRay();
+    destruction.pickupOrThrow(ray, state.playerPos, ray.direction);
+  } else if (e.button === 0) {
+    state.aimX = state.pointerLocked ? window.innerWidth * 0.5 : e.clientX;
+    state.aimY = state.pointerLocked ? window.innerHeight * 0.5 : e.clientY;
+    weapons.startCharge();
+  }
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (state.screen === 'photo' || state.screen === 'map') {
+    if (orbit.dragging) {
+      const dx = e.clientX - orbit.lastX;
+      const dy = e.clientY - orbit.lastY;
+      orbit.lastX = e.clientX;
+      orbit.lastY = e.clientY;
+      orbit.theta -= dx * 0.008;
+      orbit.phi = Math.max(0.18, Math.min(1.48, orbit.phi - dy * 0.008));
+    }
+    if (state.screen === 'map') {
+      updateMapHover(e.clientX, e.clientY);
+    }
+    return;
+  }
+  if (state.screen !== 'playing') return;
+
+  if (state.pointerLocked) {
+    state.yaw -= e.movementX * 0.0024;
+    state.pitch = Math.max(-0.85, Math.min(0.75, state.pitch - e.movementY * 0.002));
+  } else {
+    state.aimX = e.clientX;
+    state.aimY = e.clientY;
+    if (orbit.dragging) {
+      const dx = e.clientX - orbit.lastX;
+      const dy = e.clientY - orbit.lastY;
+      orbit.lastX = e.clientX;
+      orbit.lastY = e.clientY;
+      state.yaw -= dx * 0.005;
+      state.pitch = Math.max(-0.8, Math.min(0.7, state.pitch - dy * 0.004));
+    }
+  }
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (e.button === 2 || state.screen === 'photo' || state.screen === 'map') {
+    orbit.dragging = false;
+  }
+  if (e.button === 0 && state.screen === 'playing' && weapons.isCharging()) {
+    performReleaseAttack();
+  }
+});
+
+canvas3d.addEventListener('wheel', (e) => {
+  if (state.screen === 'photo' || state.screen === 'map') {
+    e.preventDefault();
+    orbit.radius = Math.max(1.5, Math.min(20, orbit.radius + e.deltaY * 0.01));
+  }
+}, { passive: false });
+
+function updateMapHover(mx, my) {
+  ndc.set((mx / window.innerWidth) * 2 - 1, -(my / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hit = destruction.raycastProps(raycaster.ray, 30);
+  if (hit && hit.prop) {
+    const p = hit.prop;
+    const t = COPY[state.lang];
+    const name = state.lang === 'en' ? p.nameEn : p.nameEs;
+    const st = t[p.getStateLabel()];
+    mapTooltipEl.innerHTML = `<strong>${name}</strong>${p.material.toUpperCase()} · $${p.value} · ${st}`;
+    mapTooltipEl.style.left = `${Math.min(window.innerWidth - 200, mx + 14)}px`;
+    mapTooltipEl.style.top = `${Math.max(12, my - 44)}px`;
+    mapTooltipEl.style.display = 'block';
+  } else {
+    mapTooltipEl.style.display = 'none';
+  }
+}
+
+// Wire DOM buttons & modals
+$('seed-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  enterGame($('seed-input').value || 'DEMO');
+});
+$('demo-btn').addEventListener('click', () => enterGame('DEMO'));
+
+$('menu-toggle').addEventListener('click', () => {
+  const open = $('menu-popover').classList.toggle('open');
+  $('menu-toggle').setAttribute('aria-expanded', String(open));
+});
+$('menu-how').addEventListener('click', () => {
+  $('menu-popover').classList.remove('open');
+  $('modal-how').classList.add('open');
+});
+$('menu-settings').addEventListener('click', () => {
+  $('menu-popover').classList.remove('open');
+  $('modal-settings').classList.add('open');
+});
+$('menu-night').addEventListener('click', () => {
+  $('menu-popover').classList.remove('open');
+  toggleNight();
+});
+
+$('hud-photo-btn').addEventListener('click', () => setScreen('photo'));
+$('hud-map-btn').addEventListener('click', () => setScreen('map'));
+$('hud-night-btn').addEventListener('click', toggleNight);
+$('hud-pause-btn').addEventListener('click', () => setScreen('paused'));
+
+$('photo-map-btn').addEventListener('click', () => setScreen('map'));
+$('photo-resume-btn').addEventListener('click', () => setScreen('playing'));
+$('photo-zoom-in').addEventListener('click', () => { orbit.radius = Math.max(1.5, orbit.radius - 0.8); });
+$('photo-zoom-out').addEventListener('click', () => { orbit.radius = Math.min(14, orbit.radius + 0.8); });
+$('photo-reset').addEventListener('click', () => applyPhotoPreset('action'));
+$('photo-save-btn').addEventListener('click', () => {
+  renderer.render(scene, camera);
+  const dataUrl = canvas3d.toDataURL('image/png');
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = `smash-rm-${state.roomId}-${Date.now()}.png`;
+  a.click();
+  showToast(state.lang === 'en' ? 'Snapshot saved!' : '¡Foto guardada!');
+});
+
+$('map-photo-btn').addEventListener('click', () => setScreen('photo'));
+$('map-resume-btn').addEventListener('click', () => setScreen('playing'));
+
+$('pause-settings-btn').addEventListener('click', () => $('modal-settings').classList.add('open'));
+$('pause-resume-btn').addEventListener('click', () => setScreen('playing'));
+$('pause-restart-btn').addEventListener('click', () => {
+  loadRoom(state.roomId, state.seed);
+  setScreen('playing');
+});
+$('pause-crate-btn').addEventListener('click', () => {
+  destruction.addProps(spawnSupplyDrop(state.seed));
+  setScreen('playing');
+  showToast(state.lang === 'en' ? 'Supply crate dropped!' : '¡Caja extra lanzada!');
+});
+$('pause-cam-btn').addEventListener('click', () => {
+  state.cameraMode = (state.cameraMode + 1) % 3;
+  const t = COPY[state.lang];
+  $('pause-cam-btn').textContent = `${t.cameraLabel}: ${t.camNames[state.cameraMode]}`;
+});
+$('pause-leave-btn').addEventListener('click', () => setScreen('landing'));
+
+$('inv-again-btn').addEventListener('click', () => {
+  loadRoom(state.roomId, state.seed);
+  setScreen('playing');
+});
+$('inv-home-btn').addEventListener('click', () => setScreen('landing'));
+
+// Mobile touch pads
+$('touch-smash').addEventListener('click', () => { weapons.startCharge(); performReleaseAttack(); });
+$('touch-throw').addEventListener('click', () => {
+  const ray = getAimRay();
+  destruction.pickupOrThrow(ray, state.playerPos, ray.direction);
+});
+$('touch-fury').addEventListener('click', activateFury);
+
+// Settings toggles
+$('tog-sound').addEventListener('click', () => {
+  state.sound = !state.sound;
+  sound.setSoundEnabled(state.sound);
+  saveSettings();
+  applyCopy();
+});
+$('tog-music').addEventListener('click', () => {
+  state.music = !state.music;
+  sound.setMusicEnabled(state.music);
+  saveSettings();
+  applyCopy();
+});
+$('tog-night').addEventListener('click', toggleNight);
+$('tog-motion').addEventListener('click', () => {
+  state.reducedMotion = !state.reducedMotion;
+  saveSettings();
+  applyCopy();
+});
+$('sel-graphics').addEventListener('change', (e) => {
+  state.graphics = e.target.value;
+  env.applyGraphicsQuality(state.graphics);
+  syncQualityToDebris();
+  saveSettings();
+});
+$('sel-lang').addEventListener('change', (e) => {
+  state.lang = e.target.value;
+  saveSettings();
+  applyCopy();
+});
+
+// Close buttons for modals
+document.querySelectorAll('[data-close]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    $(btn.getAttribute('data-close')).classList.remove('open');
+  });
+});
+
+// Resize handling
+function handleResize() {
+  env.resize();
+  hud.resize();
+}
+window.addEventListener('resize', handleResize);
+handleResize();
+applyCopy();
+
+// Main RAF loop
+let lastTime = performance.now();
+let elapsed = 0;
+const tmpForward = new THREE.Vector3();
+const tmpRight = new THREE.Vector3();
+const tmpMove = new THREE.Vector3();
+const holdAnchor = new THREE.Vector3();
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+  lastTime = now;
+  elapsed += rawDt;
+
+  if (state.screen === 'playing') {
+    if (state.hitstop > 0) {
+      state.hitstop = Math.max(0, state.hitstop - rawDt);
+      renderer.render(scene, camera);
+      return;
+    }
+
+    const dt = rawDt;
+    state.elapsedRun += dt;
+
+    if (state.mode === 'timed60') {
+      state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+      if (state.timeRemaining <= 0) {
+        finishRun();
+      }
+    }
+
+    if (state.comboTimer > 0) {
+      state.comboTimer -= dt;
+      if (state.comboTimer <= 0) {
+        state.combo = 0;
+        sound.setCombo(0);
+      }
+    }
+
+    if (state.furyActive) {
+      state.furyTimeLeft -= dt;
+      if (state.furyTimeLeft <= 0) {
+        state.furyActive = false;
+        state.furyTimeLeft = 0;
+      }
+    }
+
+    // Turn camera with Left/Right arrow keys or gentle horizontal mouse-edge steering
+    const turnSpeed = 2.0;
+    if (keys.has('arrowleft')) state.yaw += turnSpeed * dt;
+    if (keys.has('arrowright')) state.yaw -= turnSpeed * dt;
+
+    if (!state.pointerLocked && !orbit.dragging && state.cursorOnCanvas && state.aimY > 88 && state.aimY < window.innerHeight - 92) {
+      const nx = (state.aimX / window.innerWidth) * 2 - 1;
+      if (Math.abs(nx) > 0.72) {
+        state.yaw -= Math.sign(nx) * (Math.abs(nx) - 0.72) * 3.0 * dt;
+      }
+    }
+
+    // Movement
+    tmpForward.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+    tmpRight.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+    tmpMove.set(0, 0, 0);
+    if (keys.has('w') || keys.has('arrowup')) tmpMove.add(tmpForward);
+    if (keys.has('s') || keys.has('arrowdown')) tmpMove.sub(tmpForward);
+    if (keys.has('d')) tmpMove.add(tmpRight);
+    if (keys.has('a')) tmpMove.sub(tmpRight);
+
+    const speed = (keys.has('shift') ? 6.6 : 4.2) * (state.furyActive ? 1.25 : 1.0);
+    let moveMag = 0;
+    if (tmpMove.lengthSq() > 0.001) {
+      tmpMove.normalize().multiplyScalar(speed * dt);
+      state.playerPos.add(tmpMove);
+      moveMag = speed;
+    }
+
+    // Keep player inside demolition bay
+    const maxX = ROOM_W / 2 - 0.72;
+    const maxZ = ROOM_D / 2 - 0.72;
+    state.playerPos.x = Math.max(-maxX, Math.min(maxX, state.playerPos.x));
+    state.playerPos.z = Math.max(-maxZ, Math.min(maxZ, state.playerPos.z));
+
+    // Camera position based on camera mode
+    const shakeAmt = state.reducedMotion ? 0 : state.shake;
+    const sx = (Math.random() - 0.5) * shakeAmt;
+    const sy = (Math.random() - 0.5) * shakeAmt;
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 1.4);
+
+    if (state.cameraMode === 0) {
+      camera.position.set(state.playerPos.x + sx, state.playerPos.y + sy, state.playerPos.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = state.yaw;
+      camera.rotation.x = state.pitch;
+      camera.rotation.z = 0;
+    } else {
+      const dist = state.cameraMode === 1 ? 3.2 : 5.4;
+      const height = state.cameraMode === 1 ? 2.25 : 3.2;
+      const cx = state.playerPos.x + Math.sin(state.yaw) * dist + sx;
+      const cz = state.playerPos.z + Math.cos(state.yaw) * dist;
+      camera.position.set(
+        Math.max(-ROOM_W / 2 + 0.5, Math.min(ROOM_W / 2 - 0.5, cx)),
+        Math.min(4.7, height + sy),
+        Math.max(-ROOM_D / 2 + 0.5, Math.min(ROOM_D / 2 - 0.5, cz))
+      );
+      camera.lookAt(state.playerPos.x - Math.sin(state.yaw) * 2.0, 1.25 + state.pitch * 1.2, state.playerPos.z - Math.cos(state.yaw) * 2.0);
+    }
+
+    // Dynamic FOV kick on charge / Fury
+    const targetFov = state.furyActive ? 74 : 68 - weapons.getCharge() * 6.5;
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
+    camera.updateProjectionMatrix();
+
+    // Update target under reticle
+    const ray = getAimRay();
+    const hit = destruction.raycastProps(ray, 5.2);
+    state.targetProp = hit ? hit.prop : null;
+
+    // Hold anchor in left hand
+    holdAnchor.copy(state.playerPos).addScaledVector(ray.direction, 1.15).addScaledVector(tmpRight, -0.42);
+    holdAnchor.y = Math.max(0.45, holdAnchor.y - 0.25);
+
+    weapons.update(dt, elapsed, {
+      playerPos: state.playerPos,
+      playerYaw: state.yaw,
+      moveSpeed: moveMag,
+      showTP: state.cameraMode !== 0,
+      furyActive: state.furyActive,
+      camDir: ray.direction,
+    });
+
+    destruction.update(dt, elapsed, holdAnchor);
+    debris.update(dt, elapsed);
+    env.updateAtmosphere(dt, elapsed);
+
+    const st = destruction.getStats();
+    hud.render(dt, {
+      screen: 'playing',
+      copy: COPY[state.lang],
+      lang: state.lang,
+      mode: state.mode,
+      elapsedRun: state.elapsedRun,
+      timeRemaining: state.timeRemaining,
+      destroyedValue: st.destroyedValue,
+      destroyedCount: st.destroyedCount,
+      totalCount: st.totalCount,
+      percent: st.percent,
+      shardsCount: debris.getTotalCount(),
+      combo: state.combo,
+      fury: state.fury,
+      furyActive: state.furyActive,
+      furyTimeLeft: state.furyTimeLeft,
+      aimX: state.pointerLocked || state.cameraMode !== 0 ? window.innerWidth * 0.5 : state.aimX,
+      aimY: state.pointerLocked || state.cameraMode !== 0 ? window.innerHeight * 0.5 : state.aimY,
+      charge: weapons.getCharge(),
+      targetProp: state.targetProp,
+      holdingProp: Boolean(destruction.getHeldProp()),
+    });
+  } else if (state.screen === 'photo' || state.screen === 'map') {
+    // Scene is frozen in Photo Mode / Room Map — show operator rig cleanly
+    weapons.playerRig.visible = true;
+    weapons.playerRig.position.set(state.playerPos.x, 0, state.playerPos.z);
+    weapons.playerRig.rotation.y = state.yaw;
+    weapons.viewRig.visible = false;
+
+    const sinPhi = Math.sin(orbit.phi);
+    camera.position.set(
+      orbit.target.x + orbit.radius * sinPhi * Math.sin(orbit.theta),
+      orbit.target.y + orbit.radius * Math.cos(orbit.phi),
+      orbit.target.z + orbit.radius * sinPhi * Math.cos(orbit.theta)
+    );
+    camera.lookAt(orbit.target);
+    camera.fov = state.screen === 'map' ? 48 : 56;
+    camera.updateProjectionMatrix();
+    env.updateAtmosphere(rawDt, elapsed);
+    hud.render(rawDt, { screen: state.screen });
+  } else {
+    // Landing/paused slow dramatic background camera pan
+    if (state.screen === 'landing') {
+      camera.position.set(Math.sin(elapsed * 0.16) * 4.2, 2.25, 3.8 + Math.cos(elapsed * 0.16) * 0.8);
+      camera.lookAt(0, 1.05, -1.6);
+    }
+    env.updateAtmosphere(rawDt, elapsed);
+    hud.render(rawDt, { screen: state.screen });
+  }
+
+  renderer.render(scene, camera);
+}
+
+requestAnimationFrame(loop);

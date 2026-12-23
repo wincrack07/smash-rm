@@ -1,0 +1,179 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
+    <img alt="SMASH.RM — 3D WebGL2 smashroom game inspired by git.gp" src="assets/banner-light.svg" width="100%">
+  </picture>
+</p>
+
+<p align="center">
+  <img alt="Three.js WebGL2 engine" src="https://img.shields.io/badge/engine-Three.js%20%C2%B7%20WebGL2-d2ff47?style=flat-square&labelColor=092922">
+  <img alt="Single HTML bundle with zero CDNs" src="https://img.shields.io/badge/bundle-single%20HTML%20%C2%B7%200%20CDNs-fcfcf9?style=flat-square&labelColor=092922">
+  <img alt="4 rooms and 20 multi-part 3D props" src="https://img.shields.io/badge/rooms-4%20rooms%20%C2%B7%2020%20props-f33919?style=flat-square&labelColor=092922">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-d2ff47?style=flat-square&labelColor=092922"></a>
+</p>
+
+<p align="center">
+  <b>English</b> · <a href="README.es.md">Español</a>
+</p>
+
+<p align="center">
+  <b>Your stress builds the room. Break glass desks, ultrawide monitors, bottle pyramids and CO₂ tanks in 3D — zero CDNs, one HTML file.</b>
+</p>
+
+```bash
+git clone https://github.com/wincrack07/smash-rm.git
+cd smash-rm && npm install && npm run build
+```
+
+Then open **`dist/index.html`** directly in your browser (or double-click it — the entire game, Three.js, procedural textures, Web Audio synth, and `@fontsource` fonts are bundled inline into one offline file).
+
+> Editorial UI, Day / Neon Night duality, Photo Mode (`F`), and overhead Map Mode (`M`) take direct inspiration from [git.gp](https://www.git.gp/) — reimagined as a tactile 3D demolition lab with chain-reaction physics and instanced shards.
+
+---
+
+## ✦ See it
+
+![SMASH.RM active gameplay in Daylight mode inside the Corporate Office room](assets/screen-day.png)
+
+<p align="center"><sub>Daylight Bay 01 — dual ultrawide monitors showing live error screens, glass partitions, skyline windows, and the aluminum <code>||| SMASH.RM |||</code> bat framed cleanly in first-person.</sub></p>
+
+<table>
+<tr>
+<td width="50%"><img src="assets/screen-landing.png" alt="SMASH.RM editorial landing screen on warm paper with slanted SVG wordmark and room/mode chips"></td>
+<td width="50%"><img src="assets/screen-night.png" alt="SMASH.RM Neon Night mode with cyan floor strips, glowing skyline, and forged sledgehammer"></td>
+</tr>
+<tr>
+<td><sub><b>Editorial landing.</b> Warm paper sheet, slanted fractured-tile wordmark, stress seed input, 4 room presets, and 3 game modes.</sub></td>
+<td><sub><b>Neon Night mode (<code>N</code>).</b> Reflective wet-concrete floor, cyan LED perimeter rails, procedural PMREM reflections, and the forged sledgehammer.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/screen-photo.png" alt="SMASH.RM frozen Photo Mode orbiting the red-helmeted operator with curved lime stripe"></td>
+<td width="50%"><img src="assets/screen-map.png" alt="SMASH.RM overhead Room Map with ceiling hidden and clean concrete bay stencil"></td>
+</tr>
+<tr>
+<td><sub><b>Photo Mode (<code>F</code>).</b> Freezes physics and flying debris in mid-air with orbit controls, 4 instant camera presets, and one-click PNG export.</sub></td>
+<td><sub><b>Room Map (<code>M</code>).</b> Hides the ceiling for an overhead inspection view with hover tooltips, intact counts, and landmark presets.</sub></td>
+</tr>
+</table>
+
+---
+
+## ✦ What it does
+
+SMASH.RM is a self-contained browser smashroom built for crisp game feel, high frame rates, and editorial polish.
+
+|   |   |
+|---|---|
+| **4 curated rooms** | *Corporate Office*, *Glass Bar*, *Arcade Lounge*, and *Chaos Vault* — deterministically seeded by any stress label you type (`#MONDAY`, `#DEPLOY`). |
+| **20 multi-part 3D props** | Composite meshes (never plain boxes): dual ultrawide & CRT monitors that swap to cracked screens on impact, RGB PC towers, printers that burst fluttering pages, mechanical keyboards that scatter keycaps, `LatheGeometry` bottles & vases, glass walls, arcades, guitars, water coolers, hanging lamps, and explosive CO₂ canisters. |
+| **Chain-reaction physics** | Shatter a glass table or shelf to drop everything resting on it; smash red CO₂ canisters to trigger a hissing fuse and a radial blast wave that wipes the cluster. |
+| **Instanced debris pools** | Persistent `InstancedMesh` pools for glass shards, wood splinters, ceramic chunks, tech bits, aerodynamic fluttering paper, additive sparks, dust puffs, and floor scorch/water decals. |
+| **Day & Neon Night (`N`)** | Instant swap between daylight skylight shafts and dusk neon cyan rails with procedural `PMREMGenerator` floor reflections and glowing city towers outside. |
+| **Photo Mode (`F`)** | Freeze the scene mid-explosion, orbit freely around the red-helmeted operator, jump across *Action / Front / Detail / Wide* presets, and save a PNG straight from WebGL. |
+| **Room Map (`M`)** | Strips the ceiling for a top-down tactical view showing every remaining intact prop, material, value, and damage state on hover. |
+| **Procedural Web Audio** | Zero external MP3s — synthesized material foley for glass cascades, ceramic snaps, electrical zaps, metallic clangs, CO₂ hiss, explosions, and a combo-reactive industrial pulse. |
+| **Single-file bundle** | `scripts/build.mjs` compiles Three.js, CSS, JS, and base64-inlined `@fontsource` fonts (`Anton`, `Instrument Sans`, `IBM Plex Mono`) into a single ~751 KB HTML file with **0 external URLs**. |
+
+---
+
+## ✦ How destruction flows
+
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#fcfcf9','primaryTextColor':'#092922','primaryBorderColor':'#092922','lineColor':'#4b615b','edgeLabelBackground':'#fcfcf9','fontFamily':'ui-sans-serif, system-ui, sans-serif','fontSize':'15px'}}}%%
+flowchart TB
+  subgraph setup [" "]
+    direction LR
+    A([1 · Seed + Room<br/>PRNG layout · 20 props]) --> B([2 · Equip & Aim<br/>1–4 weapons · hybrid raycast]) --> C{{3 · Charge or Throw<br/>lime ring = crit · R-click ball}}
+  end
+  subgraph chaos [" "]
+    direction LR
+    D([4 · Physics Impact<br/>cracks · support collapse · CO₂ blast]) --> E([5 · Instanced Shards<br/>glass · paper · sparks · decals]) --> F([6 · Juice & Score<br/>Web Audio foley · hitstop · Fury ×2])
+    E -. F / M .-> G([Photo Mode · Room Map<br/>freeze · orbit · PNG])
+  end
+  setup --> chaos
+
+  classDef base fill:#fcfcf9,stroke:#092922,stroke-width:2px,color:#092922;
+  classDef lead fill:#d2ff47,stroke:#092922,stroke-width:2px,color:#092922;
+  classDef accent fill:#dff4ee,stroke:#092922,stroke-width:2px,color:#092922;
+  class A,B,D,E,F base;
+  class C lead;
+  class G accent;
+  style setup fill:none,stroke:none;
+  style chaos fill:none,stroke:none;
+```
+
+---
+
+## ✦ Rooms, arsenal & modes
+
+### Rooms
+
+| Room | Vibe & signature setpieces |
+|---|---|
+| **Corporate Office** | Executive glass desk, dual ultrawide monitors (`HTTP 500` / `-98.4%`), cubicles with glass partitions, printers, water cooler, and wall KPI posters labeled with your seed. |
+| **Glass Bar** | Central pyramid of glass bottles on tempered glass, three loaded industrial shelves, porcelain vases, plate stacks, wine crates, and twin CO₂ canisters. |
+| **Arcade Lounge** | Three lit `SMASH GP` arcade cabinets, stacked retro CRT TVs, acoustic guitars, RGB PC towers, glass dividers, and overhead caged lamps. |
+| **Chaos Vault** | High-density mashup of every hero prop framed around 3 strategic red CO₂ canisters built for massive single-hit chain reactions. |
+
+### Arsenal
+
+| Key | Weapon | Specialty |
+|---|---|---|
+| `1` | **Bat** | Wide horizontal arc with crisp knockback (`||| SMASH.RM |||`). |
+| `2` | **Sledgehammer** | Heavy forged head with a `2.1m` radial shockwave and max hitstop. |
+| `3` | **Crowbar** | Fast strikes with `1.8×` critical bonus against glass and electronics. |
+| `4` | **Steel Ball** | Ranged launcher with a dotted parabolic arc preview while charging. |
+
+### Modes
+
+- **Free** — No clock; drop extra supply crates anytime with `G`.
+- **60s** — One-minute demolition sprint; max out `$` destroyed and Fury ×2 streaks.
+- **100%** — Timed full-room clear until every last prop hits the floor.
+
+---
+
+## ✦ Controls
+
+| Action | Input |
+|---|---|
+| Move / Sprint | `W` `A` `S` `D` or `↑` `↓` + `Shift` |
+| Swing / Charge critical | `Left Click` or `Space` (hold until ring turns lime) |
+| Pick up prop / Throw steel ball | `Right Click` or `T` |
+| Rotate camera | `←` `→`, right-drag, or `L` (optional Pointer Lock) |
+| Switch weapon | `1` `2` `3` `4` |
+| Activate Fury ×2 (at 100%) | `E` |
+| Photo Mode / Room Map / Neon Night | `F` / `M` / `N` |
+| Camera view (1st / 3rd / Wide) | `V` |
+| Drop supply crate *(Free mode)* / Restart / Pause | `G` / `R` / `Esc` or `P` |
+
+Touch devices automatically get translucent glass action pads (`SMASH` / `THROW` / `FURY`). Settings persist in `localStorage` and include **ES / EN language switching**, audio/music toggles, reduced motion, and graphics presets (`Auto` / `High` / `Low`).
+
+---
+
+## ✦ Architecture & build
+
+```text
+smash-rm/
+├── assets/                 # Light/dark SVG banners & verified screenshots
+├── dist/index.html         # Ready-to-play single-file offline build (~751 KB)
+├── scripts/build.mjs       # esbuild IIFE bundler + base64 @fontsource inliner
+└── src/
+    ├── engine/             # WebGL2 scene, Day/Night PMREM lighting & PBR canvas textures
+    ├── props/              # 20 multi-part 3D prop archetypes & crack damage states
+    ├── rooms/              # Seeded PRNG layouts for all 4 rooms + supply crate drops
+    ├── physics/            # InstancedMesh debris pools & vertical/blast chain reactions
+    ├── weapons/            # 4 viewmodel/3rd-person weapons, slash trail & operator rig
+    ├── audio/              # Procedural Web Audio API foley & combo-reactive pulse
+    ├── ui/                 # 2D HUD canvas overlay (chronometer, reticle, Fury meter)
+    ├── utils/              # Deterministic PRNG & bilingual ES/EN copy
+    ├── styles.css          # Editorial paper & dark-teal glass design system
+    ├── template.html       # Landing, HUD, Photo Mode, Room Map & modal shells
+    └── main.js             # Game loop, hybrid aiming, state & localStorage records
+```
+
+```bash
+npm install
+npm run build   # outputs dist/index.html and verifies 0 external URLs
+```
+
+<p align="center"><sub>MIT License · Built with Three.js, esbuild, and @fontsource · Inspired by <a href="https://www.git.gp/">git.gp</a></sub></p>

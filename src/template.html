@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="es">
+<!-- SMASH_RM_READY -->
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>SMASH.RM — Destroza tu estrés en 3D</title>
+  <meta name="description" content="Juego 3D tipo smashroom con estética editorial, iluminación día/noche neón, reacciones en cadena, modo foto y mapa del cuarto." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23092922'/%3E%3Crect x='7' y='8' width='9' height='9' fill='%23f33919' transform='rotate(-12 11 12)'/%3E%3Crect x='17' y='14' width='8' height='8' fill='%23d2ff47' transform='rotate(14 21 18)'/%3E%3C/svg%3E" />
+  <style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+  <canvas id="screen" aria-label="Escena 3D de SMASH.RM"></canvas>
+  <canvas id="hud" aria-hidden="true"></canvas>
+
+  <!-- Landing Overlay -->
+  <section id="landing">
+    <button id="menu-toggle" class="top-menu-btn" aria-label="Menú" aria-expanded="false">
+      <span></span><span></span>
+    </button>
+    <div id="menu-popover" class="menu-popover" role="menu">
+      <button id="menu-how" type="button">Cómo jugar</button>
+      <button id="menu-settings" type="button">Ajustes</button>
+      <button id="menu-night" type="button">Modo Noche</button>
+    </div>
+
+    <div class="landing-center">
+      <!-- Slanted SVG wordmark with racing red fractured tile motif (inspired by git.gp) -->
+      <svg class="wordmark" viewBox="0 0 460 92" role="img" aria-label="SMASH.RM">
+        <g transform="skewX(-11) translate(22, 0)">
+          <text x="20" y="72" font-family="Anton, sans-serif" font-size="78" fill="#092922" letter-spacing="0.5">SMASH</text>
+          <!-- Tight fractured mosaic emblem -->
+          <rect x="242" y="23" width="15" height="15" fill="#f33919" transform="rotate(-12 249 30)" />
+          <rect x="262" y="18" width="13" height="13" fill="#092922" transform="rotate(14 268 24)" />
+          <rect x="250" y="43" width="16" height="16" fill="#f33919" transform="rotate(8 258 51)" />
+          <rect x="272" y="38" width="12" height="12" fill="#d2ff47" transform="rotate(-18 278 44)" />
+          <rect x="266" y="56" width="13" height="13" fill="#f33919" transform="rotate(16 272 62)" />
+          <text x="292" y="72" font-family="Anton, sans-serif" font-size="78" fill="#092922" letter-spacing="0.5">RM</text>
+        </g>
+      </svg>
+
+      <h1 id="landing-tagline" class="tagline">Tu estrés construye el cuarto.</h1>
+
+      <form id="seed-form" class="seed-pill" autocomplete="off">
+        <span class="seed-prefix">#</span>
+        <input id="seed-input" type="text" maxlength="20" placeholder="Motivo de estrés o código (ej. LUNES)" />
+        <button id="enter-btn" type="submit" class="btn-primary">
+          <span id="enter-label">Entrar</span>
+          <span class="arrow">→</span>
+        </button>
+      </form>
+
+      <div class="selector-group">
+        <div id="room-chips" class="chip-row"></div>
+        <div id="preset-desc" class="preset-desc"></div>
+        <div id="mode-chips" class="chip-row"></div>
+      </div>
+
+      <button id="demo-btn" type="button" class="demo-link">Entrar al cuarto demo</button>
+    </div>
+
+    <div class="landing-foot">SMASH.RM · 3D WEBGL2 DEMOLITION LAB</div>
+  </section>
+
+  <!-- Active Gameplay DOM Overlay -->
+  <div id="game-ui">
+    <div class="race-buttons">
+      <button id="hud-photo-btn" class="glass-icon-btn" title="Modo foto (F)">Foto</button>
+      <button id="hud-map-btn" class="glass-icon-btn" title="Mapa del cuarto (M)">Mapa</button>
+      <button id="hud-night-btn" class="glass-icon-btn" title="Modo noche (N)">Noche</button>
+      <button id="hud-pause-btn" class="glass-icon-btn" title="Pausa (Esc)">II</button>
+    </div>
+
+    <div id="weapon-dock" class="weapon-dock"></div>
+    <div id="hint-bar" class="hint-bar">WASD · Clic golpea · Clic der. lanza · F foto · M mapa · N noche</div>
+  </div>
+
+  <div id="touch-pads" class="touch-pads">
+    <button id="touch-smash" class="touch-btn" type="button">GOLPE</button>
+    <button id="touch-throw" class="touch-btn" type="button">LANZA</button>
+    <button id="touch-fury" class="touch-btn" type="button">FURIA</button>
+  </div>
+
+  <!-- Photo Mode Overlay -->
+  <div id="photo-ui">
+    <div class="mode-header">
+      <h2 id="photo-title">MODO FOTO</h2>
+      <div id="photo-sub" class="sub">Oficina Corporativa · PAUSADO</div>
+    </div>
+    <div class="mode-top-right">
+      <button id="photo-map-btn" class="glass-icon-btn">Mapa del cuarto</button>
+      <button id="photo-resume-btn" class="btn-lime">▶ Reanudar</button>
+    </div>
+    <div class="mode-side-controls">
+      <button id="photo-zoom-in" class="round-btn" title="Acercar">+</button>
+      <button id="photo-zoom-out" class="round-btn" title="Alejar">−</button>
+      <button id="photo-reset" class="round-btn" title="Centrar">◎</button>
+    </div>
+    <div class="mode-bottom-left">
+      <div id="photo-stats" class="big">$0 · 0%</div>
+      <div id="photo-drag" class="lime">Arrastra para orbitar · rueda para zoom</div>
+    </div>
+    <div id="photo-presets" class="preset-strip"></div>
+    <div class="mode-bottom-right">
+      <button id="photo-save-btn" class="glass-icon-btn">↓ Guardar foto</button>
+    </div>
+  </div>
+
+  <!-- Room Map Overlay -->
+  <div id="map-ui">
+    <div class="mode-header">
+      <h2 id="map-title">MAPA DEL CUARTO</h2>
+      <div id="map-sub" class="sub">Oficina Corporativa · VISTA AÉREA</div>
+    </div>
+    <div class="mode-top-right">
+      <button id="map-photo-btn" class="glass-icon-btn">Modo foto</button>
+      <button id="map-resume-btn" class="btn-lime">▶ Reanudar</button>
+    </div>
+    <div class="mode-bottom-left">
+      <div id="map-stats" class="big">0/0 INTACTOS</div>
+      <div id="map-hover-hint" class="lime">Pasa el cursor sobre un objeto</div>
+    </div>
+    <div id="map-presets" class="preset-strip"></div>
+  </div>
+  <div id="map-tooltip" class="map-tooltip"></div>
+
+  <!-- How to Play Modal -->
+  <div id="modal-how" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="how-title">Cómo jugar</h3>
+        <button class="modal-close" data-close="modal-how">×</button>
+      </div>
+      <div class="key-row"><span>Moverse / Sprint</span><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>Shift</kbd></span></div>
+      <div class="key-row"><span>Golpear / Cargar</span><span class="keys"><kbd>Clic Izq.</kbd><kbd>Espacio</kbd></span></div>
+      <div class="key-row"><span>Agarrar / Lanzar bola</span><span class="keys"><kbd>Clic Der.</kbd><kbd>T</kbd></span></div>
+      <div class="key-row"><span>Cambiar arma</span><span class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></span></div>
+      <div class="key-row"><span>Furia ×2 (al llenar)</span><span class="keys"><kbd>E</kbd></span></div>
+      <div class="key-row"><span>Girar cámara</span><span class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>Arrastrar</kbd><kbd>L</kbd></span></div>
+      <div class="key-row"><span>Foto / Mapa / Noche</span><span class="keys"><kbd>F</kbd><kbd>M</kbd><kbd>N</kbd></span></div>
+      <div class="key-row"><span>Cámara / Caja extra / Reinicio</span><span class="keys"><kbd>V</kbd><kbd>G</kbd><kbd>R</kbd></span></div>
+      <p class="modal-note">Mantén el golpe hasta que el anillo pase a verde lima para soltar un crítico en cadena. Rompe mesas de vidrio para derribar todo lo que está encima y golpea los cilindros rojos CO₂ para explosiones masivas.</p>
+      <div class="modal-actions">
+        <button class="btn-primary" data-close="modal-how">Listo →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="modal-settings" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="settings-title">Ajustes</h3>
+        <button class="modal-close" data-close="modal-settings">×</button>
+      </div>
+      <div class="toggle-row"><span id="lbl-sound">Sonido</span><button id="tog-sound" class="switch on" type="button"></button></div>
+      <div class="toggle-row"><span id="lbl-music">Música</span><button id="tog-music" class="switch" type="button"></button></div>
+      <div class="toggle-row"><span id="lbl-night">Modo Noche Neón</span><button id="tog-night" class="switch" type="button"></button></div>
+      <div class="toggle-row"><span id="lbl-motion">Movimiento reducido</span><button id="tog-motion" class="switch" type="button"></button></div>
+      <div class="toggle-row">
+        <span id="lbl-graphics">Gráficos</span>
+        <select id="sel-graphics" class="modal-select">
+          <option value="auto">Auto</option>
+          <option value="high">Alta</option>
+          <option value="low">Baja</option>
+        </select>
+      </div>
+      <div class="toggle-row">
+        <span id="lbl-lang">Idioma</span>
+        <select id="sel-lang" class="modal-select">
+          <option value="es">Español</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-primary" data-close="modal-settings">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Paused Modal -->
+  <div id="modal-pause" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="pause-title">En pausa</h3>
+        <button id="pause-settings-btn" class="modal-close" title="Ajustes">⚙</button>
+      </div>
+      <div class="modal-actions">
+        <button id="pause-resume-btn" class="btn-primary">Reanudar</button>
+        <button id="pause-restart-btn" class="btn-outline">Reiniciar</button>
+      </div>
+      <div class="pause-links">
+        <button id="pause-crate-btn" type="button">Soltar caja (G)</button>
+        <button id="pause-cam-btn" type="button">Cámara: 1ª Persona</button>
+        <button id="pause-leave-btn" type="button">Salir al inicio</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Demolition Invoice / End Screen Modal -->
+  <div id="modal-invoice" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="invoice-title">Factura de demolición</h3>
+        <span id="invoice-record-badge" class="record-badge" style="display:none">¡NUEVO RÉCORD!</span>
+      </div>
+      <div class="invoice-total">
+        <span class="lbl">Total destruido</span>
+        <span id="inv-total" class="amt">$0</span>
+      </div>
+      <div class="key-row"><span id="inv-lbl-room">Cuarto</span><strong id="inv-room">Oficina</strong></div>
+      <div class="key-row"><span id="inv-lbl-time">Tiempo</span><strong id="inv-time">0:00.000</strong></div>
+      <div class="key-row"><span id="inv-lbl-pct">Destrucción</span><strong id="inv-pct">0%</strong></div>
+      <div class="key-row"><span id="inv-lbl-combo">Mejor racha</span><strong id="inv-combo">×0</strong></div>
+      <div class="key-row"><span id="inv-lbl-shards">Fragmentos</span><strong id="inv-shards">0</strong></div>
+      <div class="key-row"><span id="inv-lbl-best">Récord guardado</span><strong id="inv-best">$0</strong></div>
+      <div class="modal-actions">
+        <button id="inv-again-btn" class="btn-primary">Destrozar otra vez</button>
+        <button id="inv-home-btn" class="btn-outline">Otro cuarto</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script>/*__INLINE_JS__*/</script>
+</body>
+</html>
