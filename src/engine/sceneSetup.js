@@ -16,12 +16,12 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
     canvas,
     antialias: true,
     powerPreference: 'high-performance',
-    preserveDrawingBuffer: true, // Needed for Photo Mode Save Shot
+    preserveDrawingBuffer: false, // Photo Mode renders synchronously right before toDataURL
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
 
@@ -34,7 +34,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envDay = buildProceduralEnvMap(pmrem, false);
-  const envNight = buildProceduralEnvMap(pmrem, true);
+  let envNight = null;
   scene.environment = envDay;
 
   // Lights
@@ -44,7 +44,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
   const sun = new THREE.DirectionalLight('#fff6e8', 2.2);
   sun.position.set(5.5, 11, 4.2);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 28;
   const sc = 8.5;
@@ -59,16 +59,18 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
   rim.position.set(-7, 4, -6);
   scene.add(rim);
 
-  // Night warm overhead practical lights
+  // Night warm overhead practical lights (hidden in Day mode so shader skips them)
   const nightSpots = [];
   for (const x of [-3.6, 3.6]) {
     const p = new THREE.PointLight('#ffd6a6', 0, 14, 1.6);
     p.position.set(x, 4.15, -0.5);
+    p.visible = false;
     scene.add(p);
     nightSpots.push(p);
   }
   const nightCyanGlow = new THREE.PointLight('#2cf2ff', 0, 18, 1.5);
   nightCyanGlow.position.set(0, 0.9, -4.4);
+  nightCyanGlow.visible = false;
   scene.add(nightCyanGlow);
 
   // Dynamic impact flash lights pool (3 lights, 120ms bursts)
@@ -100,7 +102,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
   scene.add(ceilingGroup);
 
   const floorTexDay = createFloorTextures(false);
-  const floorTexNight = createFloorTextures(true);
+  let floorTexNight = null;
   const floorMat = new THREE.MeshStandardMaterial({
     map: floorTexDay.map,
     roughnessMap: floorTexDay.roughnessMap,
@@ -122,8 +124,9 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
   roomGroup.add(plinth);
 
   // Walls
+  let currentSeedLabel = initialSeed;
   let wallTexDay = createWallTexture(initialSeed, false);
-  let wallTexNight = createWallTexture(initialSeed, true);
+  let wallTexNight = null;
   const wallMat = new THREE.MeshStandardMaterial({
     map: wallTexDay,
     roughness: 0.82,
@@ -165,7 +168,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
 
   // Tall north industrial skyline window (signature git.gp skyline outside)
   const skyDayTex = createSkylineWindowTexture(false);
-  const skyNightTex = createSkylineWindowTexture(true);
+  let skyNightTex = null;
   const skyMat = new THREE.MeshBasicMaterial({ map: skyDayTex });
   const skyWindow = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 2.35), skyMat);
   skyWindow.position.set(0, 3.25, -ROOM_D / 2 + 0.03);
@@ -341,7 +344,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
   }
 
   // Ambient floating dust motes (golden in Day, cyan-lime in Night)
-  const dustCount = 180;
+  const dustCount = 72;
   const dustPositions = new Float32Array(dustCount * 3);
   for (let i = 0; i < dustCount; i++) {
     dustPositions[i * 3] = (Math.random() - 0.5) * (ROOM_W - 1.2);
@@ -365,9 +368,17 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
   let isNightMode = false;
   let graphicsMode = 'auto';
 
+  function ensureNightAssets() {
+    if (!envNight) envNight = buildProceduralEnvMap(pmrem, true);
+    if (!floorTexNight) floorTexNight = createFloorTextures(true);
+    if (!wallTexNight) wallTexNight = createWallTexture(currentSeedLabel, true);
+    if (!skyNightTex) skyNightTex = createSkylineWindowTexture(true);
+  }
+
   function setNightMode(enabled) {
     isNightMode = Boolean(enabled);
     if (isNightMode) {
+      ensureNightAssets();
       scene.background.set('#061318');
       scene.fog.color.set('#081a21');
       scene.fog.density = 0.022;
@@ -379,7 +390,8 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
       sun.intensity = 0.68;
       rim.color.set('#2cf2ff');
       rim.intensity = 1.0;
-      nightSpots.forEach((p) => { p.intensity = 22; });
+      nightSpots.forEach((p) => { p.visible = true; p.intensity = 22; });
+      nightCyanGlow.visible = true;
       nightCyanGlow.intensity = 11;
       floorMat.map = floorTexNight.map;
       floorMat.roughnessMap = floorTexNight.roughnessMap;
@@ -410,8 +422,9 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
       sun.intensity = 2.25;
       rim.color.set('#7cebd0');
       rim.intensity = 0.65;
-      nightSpots.forEach((p) => { p.intensity = 0; });
+      nightSpots.forEach((p) => { p.intensity = 0; p.visible = false; });
       nightCyanGlow.intensity = 0;
+      nightCyanGlow.visible = false;
       floorMat.map = floorTexDay.map;
       floorMat.roughnessMap = floorTexDay.roughnessMap;
       floorMat.bumpMap = floorTexDay.bumpMap;
@@ -436,36 +449,59 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
   }
 
   function updateSeedLabel(seedLabel) {
+    if (seedLabel === currentSeedLabel && wallTexDay) return;
+    currentSeedLabel = seedLabel;
     const prevDay = wallTexDay;
     const prevNight = wallTexNight;
     wallTexDay = createWallTexture(seedLabel, false);
-    wallTexNight = createWallTexture(seedLabel, true);
+    wallTexNight = isNightMode ? createWallTexture(seedLabel, true) : null;
     wallMat.map = isNightMode ? wallTexNight : wallTexDay;
     wallMat.needsUpdate = true;
-    prevDay.dispose();
-    prevNight.dispose();
+    if (prevDay) prevDay.dispose();
+    if (prevNight) prevNight.dispose();
   }
+
+  let autoStep = 0;
 
   function applyGraphicsQuality(mode) {
     graphicsMode = mode || 'auto';
+    autoStep = 0;
     const dpr = window.devicePixelRatio || 1;
     if (graphicsMode === 'low') {
       renderer.setPixelRatio(1);
       renderer.shadowMap.enabled = false;
       dustPoints.visible = false;
     } else if (graphicsMode === 'high') {
-      renderer.setPixelRatio(Math.min(dpr, 2));
+      renderer.setPixelRatio(Math.min(dpr, 1.75));
       renderer.shadowMap.enabled = true;
-      sun.shadow.mapSize.set(2048, 2048);
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      sun.shadow.mapSize.set(1536, 1536);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
       dustPoints.visible = true;
     } else {
-      renderer.setPixelRatio(Math.min(dpr, 1.5));
+      renderer.setPixelRatio(Math.min(dpr, 1.25));
       renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       sun.shadow.mapSize.set(1024, 1024);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
       dustPoints.visible = true;
     }
+  }
+
+  function stepDownAutoQuality() {
+    if (graphicsMode !== 'auto') return false;
+    if (autoStep === 0) {
+      autoStep = 1;
+      renderer.setPixelRatio(1);
+      dustPoints.visible = false;
+      return true;
+    }
+    if (autoStep === 1) {
+      autoStep = 2;
+      renderer.shadowMap.enabled = false;
+      return true;
+    }
+    return false;
   }
 
   function resize() {
@@ -508,6 +544,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
     setNightMode,
     updateSeedLabel,
     applyGraphicsQuality,
+    stepDownAutoQuality,
     resize,
     updateAtmosphere,
     isNight: () => isNightMode,

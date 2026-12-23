@@ -16,13 +16,13 @@ class InstancedPool {
     this.mesh = new THREE.InstancedMesh(geometry, material, maxCount);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
-    this.mesh.castShadow = !this.isSpark && !this.isDust;
-    this.mesh.receiveShadow = !this.isSpark && !this.isDust;
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = false;
     this.mesh.count = 0;
 
     // Initialize instance colors so setColorAt works safely
-    const white = new THREE.Color('#ffffff');
-    for (let i = 0; i < maxCount; i++) this.mesh.setColorAt(i, white);
+    this._tmpColor = new THREE.Color('#ffffff');
+    for (let i = 0; i < maxCount; i++) this.mesh.setColorAt(i, this._tmpColor);
 
     this.cursor = 0;
     this.activeCount = 0;
@@ -74,8 +74,8 @@ class InstancedPool {
     it.maxLife = opts.maxLife ?? (this.isSpark ? 0.36 + Math.random() * 0.25 : this.isDust ? 0.65 + Math.random() * 0.35 : 999);
     it.phase = Math.random() * Math.PI * 2;
 
-    const c = new THREE.Color(colorHex);
-    this.mesh.setColorAt(idx, c);
+    this._tmpColor.set(colorHex);
+    this.mesh.setColorAt(idx, this._tmpColor);
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     this.updateMatrixAt(idx, it);
   }
@@ -195,12 +195,12 @@ class InstancedPool {
 export function createDebrisSystem(scene) {
   // Triangular shard geometry for glass
   const glassGeo = new THREE.ConeGeometry(0.065, 0.012, 3);
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    roughness: 0.06,
-    metalness: 0.12,
+    roughness: 0.08,
+    metalness: 0.16,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.84,
   });
 
   // Elongated wood splinter
@@ -240,13 +240,13 @@ export function createDebrisSystem(scene) {
   });
 
   const pools = {
-    glass: new InstancedPool(scene, glassGeo, glassMat, 520, { bounce: 0.42, floorY: 0.015 }),
-    wood: new InstancedPool(scene, woodGeo, woodMat, 360, { bounce: 0.28, floorY: 0.02 }),
-    ceramic: new InstancedPool(scene, ceramicGeo, ceramicMat, 360, { bounce: 0.32, floorY: 0.03 }),
-    tech: new InstancedPool(scene, techGeo, techMat, 420, { bounce: 0.36, floorY: 0.022 }),
-    paper: new InstancedPool(scene, paperGeo, paperMat, 160, { isPaper: true, floorY: 0.018 }),
-    spark: new InstancedPool(scene, sparkGeo, sparkMat, 260, { isSpark: true, gravity: -9.5, bounce: 0.55 }),
-    dust: new InstancedPool(scene, dustGeo, dustMat, 120, { isDust: true, gravity: 0 }),
+    glass: new InstancedPool(scene, glassGeo, glassMat, 340, { bounce: 0.42, floorY: 0.015 }),
+    wood: new InstancedPool(scene, woodGeo, woodMat, 240, { bounce: 0.28, floorY: 0.02 }),
+    ceramic: new InstancedPool(scene, ceramicGeo, ceramicMat, 240, { bounce: 0.32, floorY: 0.03 }),
+    tech: new InstancedPool(scene, techGeo, techMat, 260, { bounce: 0.36, floorY: 0.022 }),
+    paper: new InstancedPool(scene, paperGeo, paperMat, 110, { isPaper: true, floorY: 0.018 }),
+    spark: new InstancedPool(scene, sparkGeo, sparkMat, 180, { isSpark: true, gravity: -9.5, bounce: 0.55 }),
+    dust: new InstancedPool(scene, dustGeo, dustMat, 80, { isDust: true, gravity: 0 }),
   };
 
   // Floor decals pool (scorch marks, water puddles, glass spider-dust)

@@ -3,14 +3,16 @@ export function createHudCanvas(canvas) {
   const floatingTexts = [];
   let flashAlpha = 0;
   let flashColor = '#d2ff47';
+  let wasCleared = false;
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     canvas.width = Math.floor(window.innerWidth * dpr);
     canvas.height = Math.floor(window.innerHeight * dpr);
     canvas.style.width = `${window.innerWidth}px`;
     canvas.style.height = `${window.innerHeight}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    wasCleared = false;
   }
 
   function addFloatingText(text, subText, color = '#d2ff47', xOff = 0, yOff = 0) {
@@ -49,9 +51,15 @@ export function createHudCanvas(canvas) {
   function render(dt, state) {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    if (state.screen !== 'playing') {
+      if (!wasCleared) {
+        ctx.clearRect(0, 0, w, h);
+        wasCleared = true;
+      }
+      return;
+    }
+    wasCleared = false;
     ctx.clearRect(0, 0, w, h);
-
-    if (state.screen !== 'playing') return;
 
     // Impact / Fury edge flash
     if (flashAlpha > 0.005) {
