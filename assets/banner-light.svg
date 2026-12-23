@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 380" width="1280" height="380" role="img" aria-label="SMASH.RM — Your stress builds the room. Smash everything in 3D.">
+  <defs>
+    <radialGradient id="bg-light" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="65%" stop-color="#fcfcf9" />
+      <stop offset="100%" stop-color="#edf1ea" />
+    </radialGradient>
+    <pattern id="curb-light" width="48" height="10" patternUnits="userSpaceOnUse">
+      <rect width="24" height="10" fill="#f33919" />
+      <rect x="24" width="24" height="10" fill="#e6eae3" />
+    </pattern>
+  </defs>
+
+  <!-- Outer card surface -->
+  <rect width="1280" height="380" rx="18" fill="url(#bg-light)" />
+  <rect x="0.75" y="0.75" width="1278.5" height="378.5" rx="17.25" fill="none" stroke="#092922" stroke-opacity="0.14" stroke-width="1.5" />
+
+  <!-- Top emerald lab apron + FIA curb trim -->
+  <rect x="0" y="0" width="1280" height="12" fill="#178962" />
+  <rect x="0" y="368" width="1280" height="12" fill="url(#curb-light)" />
+
+  <!-- Editorial subtle geometric skyline silhouette on right -->
+  <g fill="#178962" fill-opacity="0.065">
+    <rect x="960" y="210" width="46" height="158" />
+    <rect x="1014" y="148" width="58" height="220" />
+    <rect x="1080" y="182" width="40" height="186" />
+    <rect x="1128" y="106" width="66" height="262" />
+    <rect x="1202" y="164" width="52" height="204" />
+  </g>
+  <!-- Mirror subtle skyline accent left -->
+  <g fill="#092922" fill-opacity="0.045">
+    <rect x="26" y="232" width="44" height="136" />
+    <rect x="78" y="176" width="58" height="192" />
+    <rect x="144" y="206" width="42" height="162" />
+    <rect x="194" y="250" width="50" height="118" />
+  </g>
+
+  <!-- Corner registration telemetry -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" letter-spacing="1.6" fill="#092922" fill-opacity="0.58">
+    <text x="44" y="54">BAY 01 // WEBGL2 DEMOLITION LAB</text>
+    <text x="1236" y="54" text-anchor="end">THREE.JS · 0 CDNS</text>
+  </g>
+
+  <!-- Iconic vertical red racing index bars -->
+  <g fill="#f33919">
+    <rect x="44" y="318" width="7" height="24" />
+    <rect x="57" y="318" width="7" height="24" />
+    <rect x="70" y="318" width="7" height="24" />
+  </g>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" letter-spacing="1.2" fill="#092922" fill-opacity="0.5">
+    <text x="1236" y="335" text-anchor="end">DAY · NEON NIGHT · PHOTO · MAP</text>
+  </g>
+
+  <!-- Slanted SMASH [fractured mosaic] RM Wordmark -->
+  <g transform="translate(316, 74) skewX(-11)">
+    <text x="0" y="132" font-family="Impact, 'Arial Black', 'Franklin Gothic Heavy', system-ui, sans-serif" font-size="132" font-weight="900" fill="#092922" letter-spacing="2">SMASH</text>
+    <!-- Fractured tile emblem -->
+    <rect x="404" y="42" width="26" height="26" fill="#f33919" transform="rotate(-12 417 55)" />
+    <rect x="438" y="32" width="22" height="22" fill="#092922" transform="rotate(14 449 43)" />
+    <rect x="418" y="76" width="28" height="28" fill="#f33919" transform="rotate(8 432 90)" />
+    <rect x="456" y="68" width="20" height="20" fill="#d2ff47" stroke="#092922" stroke-width="1.5" transform="rotate(-18 466 78)" />
+    <rect x="446" y="100" width="22" height="22" fill="#f33919" transform="rotate(16 457 111)" />
+    <text x="488" y="132" font-family="Impact, 'Arial Black', 'Franklin Gothic Heavy', system-ui, sans-serif" font-size="132" font-weight="900" fill="#092922" letter-spacing="2">RM</text>
+  </g>
+
+  <!-- Subtitle -->
+  <text x="640" y="276" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="25" font-weight="600" fill="#092922" letter-spacing="-0.4">Your stress builds the room. Smash everything in 3D.</text>
+  <text x="640" y="308" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500" fill="#4b615b" letter-spacing="0.4">4 destructible rooms  ·  20 multi-part props  ·  single offline HTML bundle</text>
+</svg>
