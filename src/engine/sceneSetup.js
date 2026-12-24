@@ -570,7 +570,8 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
       dustPoints.visible = archMode !== 'real_office';
     } else {
-      renderer.setPixelRatio(Math.min(dpr, 1.25));
+      const isMobile = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches || window.innerWidth <= 760);
+      renderer.setPixelRatio(Math.min(dpr, isMobile ? 1.15 : 1.25));
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
       sun.shadow.mapSize.set(1024, 1024);

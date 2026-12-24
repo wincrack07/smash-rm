@@ -268,13 +268,18 @@ export function createWeaponSystem(scene, camera) {
     charge = 0;
   }
 
-  function update(dt, elapsed, { playerPos, playerYaw, moveSpeed, showTP, furyActive, camDir }) {
+  function update(dt, elapsed, { playerPos, playerYaw, moveSpeed, showTP, furyActive, camDir, aspect = 1.6 }) {
     if (cooldownTimer > 0) cooldownTimer = Math.max(0, cooldownTimer - dt);
     if (isCharging) charge = Math.min(1, charge + dt * 1.45);
     if (swingTimer > 0) swingTimer = Math.max(0, swingTimer - dt);
 
     // Trail fade
     if (trailMat.opacity > 0) trailMat.opacity = Math.max(0, trailMat.opacity - dt * 4.5);
+
+    // Portrait framing adjustment so weapon stays visible inside narrow phone frustums
+    const xFactor = aspect < 1.1 ? Math.max(0.42, aspect / 1.1) : 1;
+    const zExtra = (1 - xFactor) * 0.14;
+    viewRig.scale.setScalar(aspect < 0.85 ? 0.52 : 0.62);
 
     // First-person viewmodel animation
     viewRig.visible = !showTP;
@@ -285,16 +290,16 @@ export function createWeaponSystem(scene, camera) {
     if (swingTimer > 0) {
       const t = 1 - swingTimer / swingDuration;
       const slash = Math.sin(t * Math.PI);
-      viewRig.position.set(0.42 - slash * 0.56 * (swingSide > 0 ? 1 : 0.72), -0.46 - slash * 0.04, -0.72 - slash * 0.18);
+      viewRig.position.set((0.42 - slash * 0.56 * (swingSide > 0 ? 1 : 0.72)) * xFactor, -0.46 - slash * 0.04, -0.72 - slash * 0.18 - zExtra);
       viewRig.rotation.set(-0.52 - slash * 0.78, slash * 1.25 * swingSide, 0.28 + slash * 0.95 * swingSide);
       armPivot.rotation.set(-0.6 - slash * 1.2, slash * 0.9 * swingSide, 0);
     } else if (isCharging) {
       const pull = charge;
-      viewRig.position.set(0.48 + pull * 0.12, -0.5 + pull * 0.1, -0.72 + pull * 0.14);
+      viewRig.position.set((0.48 + pull * 0.12) * xFactor, -0.5 + pull * 0.1, -0.72 + pull * 0.14 - zExtra);
       viewRig.rotation.set(-0.24 + pull * 0.35, -0.35 - pull * 0.4, -0.14 - pull * 0.28);
       armPivot.rotation.set(0.35 + pull * 0.5, -0.35 * pull, 0);
     } else {
-      viewRig.position.set(0.44 + bobX, -0.56 + bobY, -0.78);
+      viewRig.position.set(0.44 * xFactor + bobX, -0.54 + bobY, -0.78 - zExtra);
       viewRig.rotation.set(-0.34, -0.22, 0.26);
       armPivot.rotation.set(Math.sin(elapsed * 8.5) * 0.12 * bob, 0, 0);
     }
