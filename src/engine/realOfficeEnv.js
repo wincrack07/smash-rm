@@ -5,6 +5,7 @@ import {
   createPanamaSkylineTexture,
 } from './realOfficeTextures.js';
 import { ROOM_W, ROOM_D } from './sceneSetup.js';
+import { mergeGroupMeshes } from '../utils/meshOptimize.js';
 
 export const OFFICE_H = 3.88;
 
@@ -30,6 +31,7 @@ export function createRealOfficeArchitecture(scene) {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W + 0.4, ROOM_D + 0.4), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
+  floor.userData.noMerge = true;
   group.add(floor);
 
   // Dark gray architectural plinth underneath for clean overhead map
@@ -40,31 +42,27 @@ export function createRealOfficeArchitecture(scene) {
   plinth.position.y = -0.18;
   group.add(plinth);
 
-  // Materials
+  // Materials (lightweight Lambert shaders for transparent glass/blinds cut GPU fillrate cost drastically)
   const wallWhiteMat = new THREE.MeshStandardMaterial({ color: '#efefeb', roughness: 0.88, metalness: 0.02 });
   const skirtMat = new THREE.MeshStandardMaterial({ color: '#1e2124', roughness: 0.52, metalness: 0.25 });
   const aluBlackMat = new THREE.MeshStandardMaterial({ color: '#171a1c', roughness: 0.34, metalness: 0.72 });
-  const glassClearMat = new THREE.MeshStandardMaterial({
-    color: '#e5f0f2',
+  const glassClearMat = new THREE.MeshLambertMaterial({
+    color: '#dcebf0',
     transparent: true,
     opacity: 0.18,
-    roughness: 0.06,
-    metalness: 0.2,
+    depthWrite: false,
     side: THREE.DoubleSide,
   });
-  const glassFrostedMat = new THREE.MeshStandardMaterial({
+  const glassFrostedMat = new THREE.MeshLambertMaterial({
     color: '#e2e6e5',
     transparent: true,
     opacity: 0.76,
-    roughness: 0.58,
-    metalness: 0.06,
     side: THREE.DoubleSide,
   });
-  const blindMat = new THREE.MeshStandardMaterial({
+  const blindMat = new THREE.MeshLambertMaterial({
     color: '#eee6d4',
     transparent: true,
     opacity: 0.86,
-    roughness: 0.88,
     side: THREE.DoubleSide,
   });
 
@@ -85,9 +83,10 @@ export function createRealOfficeArchitecture(scene) {
   group.add(corridorBack);
 
   // Subtle hallway warm light tint (no extra PointLight for perf)
+  const hallGlowMat = new THREE.MeshBasicMaterial({ color: '#fff3d8' });
   const hallGlow = new THREE.Mesh(
     new THREE.PlaneGeometry(1.1, 4.5),
-    new THREE.MeshBasicMaterial({ color: '#fff3d8' })
+    hallGlowMat
   );
   hallGlow.rotation.x = Math.PI / 2;
   hallGlow.position.set(-ROOM_W / 2 - 1.3, OFFICE_H - 0.12, 1.0);
@@ -288,6 +287,7 @@ export function createRealOfficeArchitecture(scene) {
   col.position.set(2.35, OFFICE_H / 2, -2.55);
   col.castShadow = true;
   col.receiveShadow = true;
+  col.userData.noMerge = true;
   group.add(col);
   const colSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.89, 0.15, 0.89), skirtMat);
   colSkirt.position.set(2.35, 0.075, -2.55);
@@ -304,13 +304,14 @@ export function createRealOfficeArchitecture(scene) {
 
   // White HVAC rectangular ducts running across concrete zone (Frame 2, 9, 11)
   const hvacMat = new THREE.MeshStandardMaterial({ color: '#e4e5e0', roughness: 0.65, metalness: 0.12 });
+  const ventMat = new THREE.MeshStandardMaterial({ color: '#9ea2a4', roughness: 0.5 });
   for (const dx of [-3.4, -1.0]) {
     const duct = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, ROOM_D - 1.2), hvacMat);
     duct.position.set(dx, OFFICE_H - 0.24, -0.2);
     ceilingGroup.add(duct);
     // Air diffuser vents
     for (const vz of [-3.6, 0.8, 3.8]) {
-      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.5), new THREE.MeshStandardMaterial({ color: '#9ea2a4', roughness: 0.5 }));
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.5), ventMat);
       vent.position.set(dx, OFFICE_H - 0.415, vz);
       ceilingGroup.add(vent);
     }
@@ -340,6 +341,10 @@ export function createRealOfficeArchitecture(scene) {
     ceilingGroup.add(dl);
   }
 
+  // Collapse static office mullions, glass bays, sills, ducts, vents, and LED bars into minimal draw calls
+  mergeGroupMeshes(group);
+  mergeGroupMeshes(ceilingGroup);
+
   function ensureNight() {
     if (!floorTexNight) floorTexNight = createOfficeTileFloorTextures(true);
     if (!skyNightTex) skyNightTex = createPanamaSkylineTexture(true);
@@ -355,7 +360,7 @@ export function createRealOfficeArchitecture(scene) {
       floorMat.metalness = 0.2;
       skyMat.map = skyNightTex;
       blindMat.color.set('#3f464d');
-      hallGlow.material.color.set('#ffd9a0');
+      hallGlowMat.color.set('#ffd9a0');
       linearLedMat.color.set('#e8f4ff');
       downlightMat.color.set('#ffd9a0');
     } else {
@@ -366,7 +371,7 @@ export function createRealOfficeArchitecture(scene) {
       floorMat.metalness = 0.1;
       skyMat.map = skyDayTex;
       blindMat.color.set('#eee6d4');
-      hallGlow.material.color.set('#fff5e0');
+      hallGlowMat.color.set('#fff5e0');
       linearLedMat.color.set('#ffffff');
       downlightMat.color.set('#fff5dc');
     }

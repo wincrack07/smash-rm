@@ -6,7 +6,7 @@ export function createHudCanvas(canvas) {
   let wasCleared = false;
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = window.innerWidth <= 760 ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
     canvas.width = Math.floor(window.innerWidth * dpr);
     canvas.height = Math.floor(window.innerHeight * dpr);
     canvas.style.width = `${window.innerWidth}px`;

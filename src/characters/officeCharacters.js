@@ -3,6 +3,7 @@ import {
   createStripedShirtTexture,
   createGraphicSweaterTexture,
 } from '../engine/realOfficeTextures.js';
+import { mergeGroupMeshes } from '../utils/meshOptimize.js';
 
 export const CHAR_NAMES_KEY = 'smash_rm_char_names_v1';
 
@@ -413,13 +414,20 @@ function buildCharacterMesh(def, textures) {
     headPivot.add(back);
   }
 
-  // Enable clean shadows on main structural meshes
-  root.traverse((c) => {
-    if (c.isMesh && c.geometry?.boundingSphere?.radius !== 0) {
-      c.castShadow = !def.seated || c.position.y > 0.3;
-      c.receiveShadow = true;
+  // Merge static sub-meshes per animated pivot (keeps breathing, head-turn, typing & panic intact)
+  mergeGroupMeshes(bodyPivot, { recursive: false });
+  mergeGroupMeshes(headPivot, { recursive: false });
+  for (const piv of armPivots) {
+    mergeGroupMeshes(piv, { recursive: false });
+  }
+
+  // Only core torso/legs cast shadows (cuts ~120 character shadow draws down to ~10)
+  for (const c of bodyPivot.children) {
+    if (c.isMesh) {
+      c.castShadow = true;
+      c.receiveShadow = false;
     }
-  });
+  }
 
   const labelY = def.seated ? 1.56 : 1.94;
   return { root, bodyPivot, headPivot, armPivots, labelY };

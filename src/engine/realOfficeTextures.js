@@ -8,13 +8,15 @@ function makeCanvas(w, h) {
   return { canvas, ctx: canvas.getContext('2d') };
 }
 
-function finalize(canvas, { repeatX = 1, repeatY = 1, srgb = true, anisotropy = 6 } = {}) {
+function finalize(canvas, { repeatX = 1, repeatY = 1, srgb = true, anisotropy = null } = {}) {
+  const isMobile = typeof window !== 'undefined' && (window.innerWidth <= 760 || navigator.maxTouchPoints > 0);
+  const aniso = anisotropy ?? (isMobile ? 2 : 4);
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = repeatX > 1 ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   tex.wrapT = repeatY > 1 ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   if (repeatX > 1 || repeatY > 1) tex.repeat.set(repeatX, repeatY);
   tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  tex.anisotropy = anisotropy;
+  tex.anisotropy = aniso;
   tex.needsUpdate = true;
   return tex;
 }

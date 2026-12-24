@@ -3,8 +3,8 @@
   --paper: #f6f3e8;
   --ink: #092922;
   --muted: #4b615b;
-  --glass: rgba(1, 38, 36, 0.80);
-  --glass-soft: rgba(6, 37, 37, 0.68);
+  --glass: rgba(1, 38, 36, 0.88);
+  --glass-soft: rgba(6, 37, 37, 0.82);
   --red: #f33919;
   --lime: #d2ff47;
   --cyan: #2cf2ff;
@@ -347,7 +347,6 @@ html, body {
   border-radius: 19px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: var(--glass);
-  backdrop-filter: blur(8px);
   color: #fcfcf9;
   font-family: 'IBM Plex Mono', monospace;
   font-size: 11px;
@@ -372,7 +371,6 @@ html, body {
   padding: 6px;
   border-radius: 14px;
   background: var(--glass);
-  backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.12);
   pointer-events: auto;
 }
@@ -408,8 +406,7 @@ html, body {
   font-family: 'IBM Plex Mono', monospace;
   font-size: 10px;
   color: rgba(252, 252, 249, 0.88);
-  background: rgba(1, 38, 36, 0.68);
-  backdrop-filter: blur(6px);
+  background: rgba(1, 38, 36, 0.82);
   padding: 6px 11px;
   border-radius: 999px;
   white-space: nowrap;
@@ -478,7 +475,6 @@ body.touch-mode .hint-bar { display: none; }
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: var(--glass);
-  backdrop-filter: blur(8px);
   color: #fcfcf9;
   font-size: 18px;
   font-weight: 600;
@@ -495,8 +491,7 @@ body.touch-mode .hint-bar { display: none; }
   bottom: 22px;
   color: #fcfcf9;
   font-family: 'IBM Plex Mono', monospace;
-  background: rgba(1, 38, 36, 0.72);
-  backdrop-filter: blur(8px);
+  background: rgba(1, 38, 36, 0.86);
   padding: 7px 12px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -512,7 +507,6 @@ body.touch-mode .hint-bar { display: none; }
   display: flex;
   gap: 4px;
   background: var(--glass);
-  backdrop-filter: blur(10px);
   padding: 5px;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -544,7 +538,6 @@ body.touch-mode .hint-bar { display: none; }
   z-index: 9;
   pointer-events: none;
   background: rgba(1, 38, 36, 0.92);
-  backdrop-filter: blur(8px);
   color: #fcfcf9;
   padding: 8px 12px;
   border-radius: 9px;
@@ -561,7 +554,6 @@ body.touch-mode .hint-bar { display: none; }
   inset: 0;
   z-index: 30;
   background: rgba(6, 26, 23, 0.42);
-  backdrop-filter: blur(10px);
   display: none;
   align-items: center;
   justify-content: center;
@@ -836,9 +828,8 @@ body.touch-mode .touch-controls.active { display: block; }
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: rgba(1, 38, 36, 0.38);
+  background: rgba(1, 38, 36, 0.50);
   border: 1.5px solid rgba(252, 252, 249, 0.24);
-  backdrop-filter: blur(6px);
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 .touch-joy.active .touch-joy-ring {
@@ -914,7 +905,6 @@ body.touch-mode .touch-controls.active { display: block; }
   color: #fcfcf9;
   font-family: 'IBM Plex Mono', monospace;
   font-weight: 700;
-  backdrop-filter: blur(8px);
   pointer-events: auto;
   touch-action: none;
   display: flex;
@@ -1211,3 +1201,7 @@ body.touch-mode .weapon-slot .w-name { display: block; font-size: 9.5px; line-he
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+@media (min-width: 761px) {
+  .modal-backdrop { background: rgba(6, 26, 23, 0.44); backdrop-filter: blur(8px); }
+}

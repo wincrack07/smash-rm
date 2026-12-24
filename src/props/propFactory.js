@@ -8,6 +8,7 @@ import {
   createMarqueeTexture,
 } from '../engine/textures.js';
 import { buildRealOfficeProp } from './realOfficeProps.js';
+import { mergeGroupMeshes } from '../utils/meshOptimize.js';
 
 let cachedAssets = null;
 let propIdSeq = 1;
@@ -80,14 +81,18 @@ function getSharedAssets(seedText) {
   return cachedAssets;
 }
 
-function enableShadows(group, castOnSelf = true) {
+function enableShadows(group, meta) {
+  const maxDim = meta?.halfExtents
+    ? Math.max(meta.halfExtents.x, meta.halfExtents.y, meta.halfExtents.z)
+    : 0.2;
+  const allowCast = maxDim >= 0.36 && !meta?.wallMounted && !meta?.hanging;
   group.traverse((child) => {
     if (child.isMesh) {
       const geo = child.geometry;
       if (geo && !geo.boundingSphere) geo.computeBoundingSphere();
       const r = geo?.boundingSphere?.radius ?? 0.2;
-      child.castShadow = castOnSelf && r >= 0.14;
-      child.receiveShadow = r >= 0.22;
+      child.castShadow = allowCast && r >= 0.24;
+      child.receiveShadow = r >= 0.45;
     }
   });
 }
@@ -587,7 +592,8 @@ export function createProp(type, opts = {}) {
     }
   }
 
-  enableShadows(g);
+  mergeGroupMeshes(g);
+  enableShadows(g, meta);
   const prop = {
     id: propIdSeq++,
     ...meta,

@@ -7,6 +7,7 @@ import {
   createDustTexture,
 } from './textures.js';
 import { createRealOfficeArchitecture } from './realOfficeEnv.js';
+import { mergeGroupMeshes } from '../utils/meshOptimize.js';
 
 export const ROOM_W = 14;
 export const ROOM_D = 12;
@@ -348,6 +349,12 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
     ceilingGroup.add(housing, tube);
   }
 
+  floor.userData.noMerge = true;
+  recDot.userData.noMerge = true;
+  dayBeams.forEach((b) => { b.userData.noMerge = true; });
+  mergeGroupMeshes(roomGroup);
+  mergeGroupMeshes(ceilingGroup);
+
   // Ambient floating dust motes (golden in Day, cyan-lime in Night)
   const dustCount = 72;
   const dustPositions = new Float32Array(dustCount * 3);
@@ -571,10 +578,11 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
       dustPoints.visible = archMode !== 'real_office';
     } else {
       const isMobile = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches || window.innerWidth <= 760);
-      renderer.setPixelRatio(Math.min(dpr, isMobile ? 1.15 : 1.25));
+      renderer.setPixelRatio(Math.min(dpr, isMobile ? 1.0 : 1.25));
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
-      sun.shadow.mapSize.set(1024, 1024);
+      const sm = isMobile ? 512 : 768;
+      sun.shadow.mapSize.set(sm, sm);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
       dustPoints.visible = archMode !== 'real_office';
     }
