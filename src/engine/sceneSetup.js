@@ -6,6 +6,7 @@ import {
   createChevronTexture,
   createDustTexture,
 } from './textures.js';
+import { createRealOfficeArchitecture } from './realOfficeEnv.js';
 
 export const ROOM_W = 14;
 export const ROOM_D = 12;
@@ -100,6 +101,10 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
   const ceilingGroup = new THREE.Group(); // Hidden automatically in Map Mode (M)
   scene.add(roomGroup);
   scene.add(ceilingGroup);
+
+  const realOffice = createRealOfficeArchitecture(scene);
+  let archMode = 'bay'; // 'bay' | 'real_office'
+  let ceilingVisible = true;
 
   const floorTexDay = createFloorTextures(false);
   let floorTexNight = null;
@@ -367,6 +372,8 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
 
   let isNightMode = false;
   let graphicsMode = 'auto';
+  let envOfficeDay = null;
+  let envOfficeNight = null;
 
   function ensureNightAssets() {
     if (!envNight) envNight = buildProceduralEnvMap(pmrem, true);
@@ -375,8 +382,69 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
     if (!skyNightTex) skyNightTex = createSkylineWindowTexture(true);
   }
 
+  function applyVisibility() {
+    const isReal = archMode === 'real_office';
+    roomGroup.visible = !isReal;
+    ceilingGroup.visible = !isReal && ceilingVisible;
+    realOffice.group.visible = isReal;
+    realOffice.ceilingGroup.visible = isReal && ceilingVisible;
+  }
+
   function setNightMode(enabled) {
     isNightMode = Boolean(enabled);
+    realOffice.setNightMode(isNightMode);
+
+    if (archMode === 'real_office') {
+      if (isNightMode) {
+        if (!envOfficeNight) envOfficeNight = buildOfficeEnvMap(pmrem, true);
+        scene.background.set('#0a1522');
+        scene.fog.color.set('#0e1722');
+        scene.fog.density = 0.008;
+        scene.environment = envOfficeNight;
+        hemi.color.set('#a8c4e0');
+        hemi.groundColor.set('#22272c');
+        hemi.intensity = 0.72;
+        sun.color.set('#b8d2ff');
+        sun.intensity = 0.65;
+        sun.position.set(8, 8, -7);
+        rim.color.set('#ffd9a0');
+        rim.intensity = 0.55;
+        nightSpots.forEach((p, idx) => {
+          p.color.set('#ffe4bc');
+          p.position.set(idx === 0 ? -2.2 : 2.8, 3.35, -0.8);
+          p.visible = true;
+          p.intensity = 15;
+        });
+        nightCyanGlow.visible = false;
+        nightCyanGlow.intensity = 0;
+        dustPoints.visible = false;
+        renderer.toneMappingExposure = 1.12;
+      } else {
+        if (!envOfficeDay) envOfficeDay = buildOfficeEnvMap(pmrem, false);
+        scene.background.set('#dfe7ec');
+        scene.fog.color.set('#e8ecef');
+        scene.fog.density = 0.004;
+        scene.environment = envOfficeDay;
+        hemi.color.set('#f7f8fa');
+        hemi.groundColor.set('#4c5054');
+        hemi.intensity = 1.25;
+        sun.color.set('#fff9ef');
+        sun.intensity = 1.95;
+        sun.position.set(9.5, 9.5, -6.5);
+        rim.color.set('#e5eef6');
+        rim.intensity = 0.62;
+        nightSpots.forEach((p) => { p.intensity = 0; p.visible = false; });
+        nightCyanGlow.intensity = 0;
+        nightCyanGlow.visible = false;
+        dustPoints.visible = false;
+        renderer.toneMappingExposure = 1.02;
+      }
+      applyVisibility();
+      return;
+    }
+
+    // Stylized Demolition Bay lighting
+    sun.position.set(5.5, 11, 4.2);
     if (isNightMode) {
       ensureNightAssets();
       scene.background.set('#061318');
@@ -390,7 +458,12 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
       sun.intensity = 0.68;
       rim.color.set('#2cf2ff');
       rim.intensity = 1.0;
-      nightSpots.forEach((p) => { p.visible = true; p.intensity = 22; });
+      nightSpots.forEach((p, idx) => {
+        p.color.set('#ffd6a6');
+        p.position.set(idx === 0 ? -3.6 : 3.6, 4.15, -0.5);
+        p.visible = true;
+        p.intensity = 22;
+      });
       nightCyanGlow.visible = true;
       nightCyanGlow.intensity = 11;
       floorMat.map = floorTexNight.map;
@@ -409,6 +482,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
       dayBeams.forEach((b) => { b.visible = false; });
       dustMat.color.set('#44f5ff');
       dustMat.opacity = 0.5;
+      dustPoints.visible = graphicsMode !== 'low';
       renderer.toneMappingExposure = 1.18;
     } else {
       scene.background.set('#c6d8d2');
@@ -441,11 +515,28 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
       dayBeams.forEach((b) => { b.visible = true; });
       dustMat.color.set('#ffe6a3');
       dustMat.opacity = 0.4;
+      dustPoints.visible = graphicsMode !== 'low';
       renderer.toneMappingExposure = 1.06;
     }
     floorMat.needsUpdate = true;
     wallMat.needsUpdate = true;
     skyMat.needsUpdate = true;
+    applyVisibility();
+  }
+
+  function setArchitectureMode(mode) {
+    const next = mode === 'real_office' ? 'real_office' : 'bay';
+    if (next === archMode) {
+      applyVisibility();
+      return;
+    }
+    archMode = next;
+    setNightMode(isNightMode);
+  }
+
+  function setCeilingVisible(v) {
+    ceilingVisible = Boolean(v);
+    applyVisibility();
   }
 
   function updateSeedLabel(seedLabel) {
@@ -477,14 +568,14 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       sun.shadow.mapSize.set(1536, 1536);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-      dustPoints.visible = true;
+      dustPoints.visible = archMode !== 'real_office';
     } else {
       renderer.setPixelRatio(Math.min(dpr, 1.25));
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
       sun.shadow.mapSize.set(1024, 1024);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-      dustPoints.visible = true;
+      dustPoints.visible = archMode !== 'real_office';
     }
   }
 
@@ -542,14 +633,49 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
     ceilingGroup,
     spawnImpactLight,
     setNightMode,
+    setArchitectureMode,
+    setCeilingVisible,
     updateSeedLabel,
     applyGraphicsQuality,
     stepDownAutoQuality,
     resize,
     updateAtmosphere,
     isNight: () => isNightMode,
+    getArchitectureMode: () => archMode,
     getGraphicsMode: () => graphicsMode,
   };
+}
+
+function buildOfficeEnvMap(pmrem, isNight) {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(isNight ? '#151922' : '#e6eaee');
+  const ceil = new THREE.Mesh(
+    new THREE.PlaneGeometry(16, 16),
+    new THREE.MeshBasicMaterial({ color: isNight ? '#3a424d' : '#ffffff', side: THREE.DoubleSide })
+  );
+  ceil.rotation.x = Math.PI / 2;
+  ceil.position.y = 5;
+  envScene.add(ceil);
+
+  // Bright panoramic window reflection strip
+  const win = new THREE.Mesh(
+    new THREE.PlaneGeometry(12, 4),
+    new THREE.MeshBasicMaterial({ color: isNight ? '#24344c' : '#f4f8fc', side: THREE.DoubleSide })
+  );
+  win.position.set(6, 2, -4);
+  win.lookAt(0, 1.5, 0);
+  envScene.add(win);
+
+  const floorRef = new THREE.Mesh(
+    new THREE.PlaneGeometry(16, 16),
+    new THREE.MeshBasicMaterial({ color: isNight ? '#16191e' : '#404448', side: THREE.DoubleSide })
+  );
+  floorRef.rotation.x = -Math.PI / 2;
+  floorRef.position.y = -2;
+  envScene.add(floorRef);
+
+  const rt = pmrem.fromScene(envScene, 0.05);
+  return rt.texture;
 }
 
 function buildProceduralEnvMap(pmrem, isNight) {

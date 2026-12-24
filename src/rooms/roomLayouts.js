@@ -23,7 +23,68 @@ export function buildRoomLayout(presetId = 'office', seedText = 'DEMO') {
     child.grounded = true;
   };
 
-  // Wall-mounted editorial posters in every room
+  if (presetId === 'real_office') {
+    // === IMG_8865.MOV REAL PANAMA OFFICE LAYOUT ===
+    // 1) Left-central double white workstation row (north-south along aisle)
+    const benchFront = place('bench_desk_white', -2.55, 0, 1.45, Math.PI / 2, { variant: 0 });
+    const benchBack = place('bench_desk_white', -2.55, 0, -1.45, Math.PI / 2, { variant: 1 });
+
+    // Front bench (West side: Ana; East side: Mateo)
+    attachSupport(place('dev_monitor_real', -2.92, benchFront.supportTopY, 1.85, -Math.PI / 2, { variant: 1 }), benchFront);
+    attachSupport(place('iced_coffee_cup', -2.95, benchFront.supportTopY, 2.38, 0), benchFront);
+    attachSupport(place('macbook_pro', -2.2, benchFront.supportTopY, 1.55, Math.PI / 2, { variant: 0 }), benchFront);
+    attachSupport(place('pos_tablet', -2.25, benchFront.supportTopY, 0.92, Math.PI / 2 - 0.15), benchFront);
+    attachSupport(place('dev_monitor_real', -2.2, benchFront.supportTopY, 0.25, Math.PI / 2, { variant: 3 }), benchFront);
+    attachSupport(place('coffee_mug', -2.05, benchFront.supportTopY, 2.15, 0, { variant: 0 }), benchFront);
+
+    // Back bench (West side: Sofía & Valeria with dual invu monitors!)
+    attachSupport(place('macbook_pro', -2.92, benchBack.supportTopY, -0.35, -Math.PI / 2, { variant: 1 }), benchBack);
+    attachSupport(place('dev_monitor_real', -2.92, benchBack.supportTopY, -1.05, -Math.PI / 2, { variant: 0 }), benchBack);
+    attachSupport(place('dev_monitor_real', -2.92, benchBack.supportTopY, -1.95, -Math.PI / 2, { variant: 0 }), benchBack);
+    attachSupport(place('dev_monitor_real', -2.92, benchBack.supportTopY, -2.55, -Math.PI / 2, { variant: 4 }), benchBack);
+    attachSupport(place('dev_monitor_real', -2.18, benchBack.supportTopY, -1.55, Math.PI / 2, { variant: 1 }), benchBack);
+    attachSupport(place('iced_coffee_cup', -2.25, benchBack.supportTopY, -0.95, 0), benchBack);
+    attachSupport(place('mechanical_keyboard', -2.92, benchBack.supportTopY, -1.5, Math.PI / 2), benchBack);
+
+    // Ergonomic chairs aligned cleanly with characters
+    place('ergo_chair', -3.72, 0, 2.0, -Math.PI / 2);     // Ana
+    place('ergo_chair', -3.72, 0, -0.35, -Math.PI / 2);   // Sofía
+    place('ergo_chair', -3.72, 0, -2.15, -Math.PI / 2);   // Valeria
+    place('ergo_chair', -1.38, 0, 1.45, Math.PI / 2);     // Mateo
+
+    // 2) Right-side island desk with POS kiosk, receipt strips, red bucket cup & monitors (Frames 4, 5)
+    const island = place('bench_desk_white', 1.65, 0, 0.75, 0, { variant: 1 });
+    attachSupport(place('pos_kiosk', 2.25, island.supportTopY, 0.96, -0.14), island);
+    attachSupport(place('red_bucket_cup', 1.52, island.supportTopY, 0.65, 0), island);
+    attachSupport(place('dev_monitor_real', 0.85, island.supportTopY, 0.92, 0.12, { variant: 3 }), island);
+    attachSupport(place('dev_monitor_real', 2.55, island.supportTopY, 0.35, Math.PI - 0.18, { variant: 1 }), island);
+    attachSupport(place('dev_monitor_real', 1.05, island.supportTopY, 0.38, Math.PI, { variant: 0 }), island);
+    attachSupport(place('coffee_mug', 0.55, island.supportTopY, 1.08, 0, { variant: 1 }), island);
+    place('ergo_chair', 0.9, 0, 1.9, Math.PI);
+    place('ergo_chair', 2.35, 0, -0.45, 0);
+
+    // 3) 65" Grafana monitoring TV on central white column (Frames 2, 4, 5, 6)
+    place('grafana_tv', 2.35, 2.52, -2.07, 0);
+
+    // 4) Ceiling-mounted angled black TV above west glass partition (Frames 1, 11, 12)
+    place('ceiling_tv', -5.25, 2.86, 0.9, Math.PI / 2 - 0.18);
+
+    // 5) Iconic tall white cabinet + Peeking Green Alien + Aquaman poster (Frame 10!)
+    const cab = place('white_cabinet', -2.22, 0, -5.56, 0);
+    attachSupport(place('green_alien', -2.22, cab.supportTopY, -5.56, 0.18), cab);
+    place('aquaman_poster', -1.25, 2.02, -5.79, 0);
+
+    // 6) Curved panoramic window corner details (Frames 4, 6, 8)
+    place('gaming_chair', 4.35, 0, -2.95, 2.35);
+    place('shipping_boxes', 4.85, 0, -0.75, -0.35);
+    place('ergo_chair', 4.35, 0, 0.45, -0.55);
+
+    // Subtle bonus explosive CO₂ canister near back corridor
+    place('pressurized_canister', 0.08, 0, -3.55, 0);
+    return props;
+  }
+
+  // Wall-mounted editorial posters in every stylized bay room
   place('framed_kpi_art', -ROOM_W / 2 + 0.08, 2.35, -1.8, Math.PI / 2, { variant: 0 });
   place('framed_kpi_art', ROOM_W / 2 - 0.08, 2.35, -1.8, -Math.PI / 2, { variant: 1 });
   place('framed_kpi_art', -4.8, 2.35, -ROOM_D / 2 + 0.08, 0, { variant: 1 });
