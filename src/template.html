@@ -53,10 +53,13 @@
       <div class="selector-group">
         <div id="room-chips" class="chip-row"></div>
         <div id="preset-desc" class="preset-desc"></div>
-        <div id="mode-chips" class="chip-row"></div>
+        <div class="chip-row">
+          <div id="mode-chips" class="chip-row"></div>
+          <button id="landing-chars-btn" type="button" class="chip chars-chip">Personajes (5)</button>
+        </div>
       </div>
 
-      <button id="demo-btn" type="button" class="demo-link">Entrar al cuarto demo</button>
+      <button id="demo-btn" type="button" class="demo-link">Entrar a Boring Dev Office</button>
     </div>
 
     <div class="landing-foot">SMASH.RM · 3D WEBGL2 DEMOLITION LAB</div>
@@ -65,6 +68,7 @@
   <!-- Active Gameplay DOM Overlay -->
   <div id="game-ui">
     <div class="race-buttons">
+      <button id="hud-chars-btn" class="glass-icon-btn" title="Nombres (C)">Nombres</button>
       <button id="hud-photo-btn" class="glass-icon-btn" title="Modo foto (F)">Foto</button>
       <button id="hud-map-btn" class="glass-icon-btn" title="Mapa del cuarto (M)">Mapa</button>
       <button id="hud-night-btn" class="glass-icon-btn" title="Modo noche (N)">Noche</button>
@@ -72,7 +76,7 @@
     </div>
 
     <div id="weapon-dock" class="weapon-dock"></div>
-    <div id="hint-bar" class="hint-bar">WASD · Clic golpea · Clic der. lanza · F foto · M mapa · N noche</div>
+    <div id="hint-bar" class="hint-bar">WASD · Clic golpea · Clic der. lanza · C nombres · F foto · M mapa · N noche</div>
   </div>
 
   <div id="touch-pads" class="touch-pads">
@@ -85,7 +89,7 @@
   <div id="photo-ui">
     <div class="mode-header">
       <h2 id="photo-title">MODO FOTO</h2>
-      <div id="photo-sub" class="sub">Oficina Corporativa · PAUSADO</div>
+      <div id="photo-sub" class="sub">Boring Dev Office · PAUSADO</div>
     </div>
     <div class="mode-top-right">
       <button id="photo-map-btn" class="glass-icon-btn">Mapa del cuarto</button>
@@ -110,7 +114,7 @@
   <div id="map-ui">
     <div class="mode-header">
       <h2 id="map-title">MAPA DEL CUARTO</h2>
-      <div id="map-sub" class="sub">Oficina Corporativa · VISTA AÉREA</div>
+      <div id="map-sub" class="sub">Boring Dev Office · VISTA AÉREA</div>
     </div>
     <div class="mode-top-right">
       <button id="map-photo-btn" class="glass-icon-btn">Modo foto</button>
@@ -190,9 +194,26 @@
         <button id="pause-restart-btn" class="btn-outline">Reiniciar</button>
       </div>
       <div class="pause-links">
+        <button id="pause-chars-btn" type="button">Nombres (C)</button>
         <button id="pause-crate-btn" type="button">Soltar caja (G)</button>
         <button id="pause-cam-btn" type="button">Cámara: 1ª Persona</button>
         <button id="pause-leave-btn" type="button">Salir al inicio</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Character Names Modal -->
+  <div id="modal-characters" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="chars-title">Nombres de personajes</h3>
+        <button class="modal-close" data-close="modal-characters">×</button>
+      </div>
+      <div id="chars-list" class="chars-list"></div>
+      <p id="chars-note" class="modal-note">Personaliza los nombres de los 5 compañeros en la oficina. Aparecen flotando en 3D y se guardan automáticamente.</p>
+      <div class="modal-actions">
+        <button id="chars-reset-btn" class="btn-outline" type="button">Restablecer</button>
+        <button id="chars-save-btn" class="btn-primary" type="button">Guardar nombres →</button>
       </div>
     </div>
   </div>
@@ -208,7 +229,7 @@
         <span class="lbl">Total destruido</span>
         <span id="inv-total" class="amt">$0</span>
       </div>
-      <div class="key-row"><span id="inv-lbl-room">Cuarto</span><strong id="inv-room">Oficina</strong></div>
+      <div class="key-row"><span id="inv-lbl-room">Cuarto</span><strong id="inv-room">Boring Dev Office</strong></div>
       <div class="key-row"><span id="inv-lbl-time">Tiempo</span><strong id="inv-time">0:00.000</strong></div>
       <div class="key-row"><span id="inv-lbl-pct">Destrucción</span><strong id="inv-pct">0%</strong></div>
       <div class="key-row"><span id="inv-lbl-combo">Mejor racha</span><strong id="inv-combo">×0</strong></div>

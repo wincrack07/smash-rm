@@ -7,6 +7,7 @@ import { createWeaponSystem } from './weapons/weaponSystem.js';
 import { createSoundEngine } from './audio/soundEngine.js';
 import { createHudCanvas } from './ui/hudCanvas.js';
 import { ROOM_PRESETS, GAME_MODES, COPY } from './utils/i18n.js';
+import { createOfficeCharacters, CHARACTER_DEFS, saveCharacterNames } from './characters/officeCharacters.js';
 
 const STORAGE_KEY = 'smash_rm_records_v1';
 const SETTINGS_KEY = 'smash_rm_settings_v1';
@@ -14,7 +15,7 @@ const SETTINGS_KEY = 'smash_rm_settings_v1';
 // Core state
 const state = {
   screen: 'landing', // 'landing' | 'playing' | 'photo' | 'map' | 'paused' | 'invoice'
-  roomId: 'office',
+  roomId: 'real_office',
   mode: 'free',
   seed: 'DEMO',
   lang: 'es',
@@ -87,6 +88,7 @@ const debris = createDebrisSystem(scene);
 const sound = createSoundEngine();
 const hud = createHudCanvas(canvasHud);
 const weapons = createWeaponSystem(scene, camera);
+const characters = createOfficeCharacters(scene);
 scene.add(camera);
 
 sound.setSoundEnabled(state.sound);
@@ -162,6 +164,12 @@ const destruction = createDestructionEngine(scene, debris, {
   },
   onPropDestroyed(prop, pos, isChain, isCrit) {
     registerHitJuice(prop.value, prop, pos, true, isChain, isCrit);
+    if (state.roomId === 'real_office') {
+      let quote = null;
+      if (prop.type === 'green_alien') quote = state.lang === 'en' ? 'NOT THE ALIEN!' : '¡EL ALIEN NO!';
+      else if (prop.type === 'grafana_tv') quote = state.lang === 'en' ? 'GRAFANA IS DOWN!' : '¡SE CAYÓ GRAFANA!';
+      characters.triggerReaction(pos, state.lang, quote, 5.2);
+    }
     const stats = destruction.getStats();
     if (state.screen === 'playing' && state.mode === 'clear' && stats.remainingCount === 0) {
       finishRun();
@@ -173,6 +181,9 @@ const destruction = createDestructionEngine(scene, debris, {
   },
   onExplosion(pos) {
     sound.playExplosion();
+    if (state.roomId === 'real_office') {
+      characters.triggerReaction(pos, state.lang, state.lang === 'en' ? 'GOING REMOTE!!' : '¡ME VOY A HOME OFFICE!', 9.0);
+    }
     env.spawnImpactLight(pos, '#ff731d', 24, 0.28);
     hud.triggerFlash('#ff731d', 0.42);
     if (!state.reducedMotion) state.shake = Math.max(state.shake, 0.34);
@@ -196,15 +207,24 @@ syncQualityToDebris();
 function loadRoom(presetId, seedText) {
   state.roomId = presetId;
   state.seed = (seedText || 'DEMO').trim().toUpperCase().slice(0, 20) || 'DEMO';
+  const isReal = state.roomId === 'real_office';
+  env.setArchitectureMode(isReal ? 'real_office' : 'bay');
+  characters.setVisible(isReal);
   env.updateSeedLabel(state.seed);
   debris.clear();
   const layout = buildRoomLayout(state.roomId, state.seed);
   destruction.loadProps(layout);
 
-  // Reset player & run telemetry
-  state.playerPos.set(0, 1.62, 3.6);
-  state.yaw = 0;
-  state.pitch = -0.05;
+  // Reset player & run telemetry (real_office starts looking down aisle toward Grafana TV, curved window & desks)
+  if (isReal) {
+    state.playerPos.set(0.6, 1.62, 4.55);
+    state.yaw = 0.24;
+    state.pitch = -0.04;
+  } else {
+    state.playerPos.set(0, 1.62, 3.6);
+    state.yaw = 0;
+    state.pitch = -0.05;
+  }
   state.aimX = window.innerWidth * 0.5;
   state.aimY = window.innerHeight * 0.5;
   state.combo = 0;
@@ -237,6 +257,8 @@ function renderChips() {
       state.roomId = r.id;
       renderChips();
       loadRoom(state.roomId, $('seed-input').value || 'DEMO');
+      $('landing-chars-btn').classList.toggle('highlighted', state.roomId === 'real_office');
+      $('hud-chars-btn').style.display = state.roomId === 'real_office' ? 'inline-flex' : 'none';
     });
     roomChips.appendChild(b);
   }
@@ -303,6 +325,16 @@ function applyCopy() {
   $('seed-input').placeholder = t.inputPlaceholder;
   $('enter-label').textContent = t.enterBtn;
   $('demo-btn').textContent = t.demoLink;
+  $('landing-chars-btn').textContent = t.charsBtn;
+  $('landing-chars-btn').classList.toggle('highlighted', state.roomId === 'real_office');
+  $('hud-chars-btn').textContent = t.charsHudBtn;
+  $('hud-chars-btn').style.display = state.roomId === 'real_office' ? 'inline-flex' : 'none';
+  $('pause-chars-btn').textContent = `${t.charsHudBtn} (C)`;
+  $('pause-chars-btn').style.display = state.roomId === 'real_office' ? 'inline-block' : 'none';
+  $('chars-title').textContent = t.charsTitle;
+  $('chars-note').textContent = t.charsNote;
+  $('chars-reset-btn').textContent = t.charsReset;
+  $('chars-save-btn').textContent = t.charsSave;
   $('menu-how').textContent = t.menuHow;
   $('menu-settings').textContent = t.menuSettings;
   $('menu-night').textContent = state.night ? t.menuDay : t.menuNight;
@@ -329,7 +361,7 @@ function applyCopy() {
   $('pause-crate-btn').textContent = t.spawnCrate;
   $('pause-leave-btn').textContent = t.leaveRoom;
   $('pause-cam-btn').textContent = `${t.cameraLabel}: ${t.camNames[state.cameraMode]}`;
-  $('hud-night-btn').textContent = state.night ? (state.lang === 'en' ? 'Day' : 'Día') : (state.lang === 'en' ? 'Night' : 'Noche');
+  $('hud-night-btn').textContent = state.lang === 'en' ? 'Night' : 'Noche';
   $('hud-night-btn').classList.toggle('lit', state.night);
   $('invoice-title').textContent = t.invoiceTitle;
   $('inv-again-btn').textContent = t.playAgain;
@@ -347,6 +379,26 @@ function applyCopy() {
   renderChips();
 }
 
+function openCharactersModal() {
+  const list = $('chars-list');
+  const current = characters.getNames();
+  list.innerHTML = '';
+  for (const c of CHARACTER_DEFS) {
+    const row = document.createElement('div');
+    row.className = 'char-row';
+    const hint = state.lang === 'en' ? c.hintEn : c.hintEs;
+    row.innerHTML = `
+      <span class="char-dot" style="background:${c.dot}"></span>
+      <div class="char-meta">
+        <span>${hint}</span>
+      </div>
+      <input class="char-input" type="text" maxlength="18" data-char-id="${c.id}" value="${(current[c.id] || c.defaultName).replace(/"/g, '&quot;')}" />
+    `;
+    list.appendChild(row);
+  }
+  $('modal-characters').classList.add('open');
+}
+
 function getRoomFullName() {
   const r = ROOM_PRESETS.find((p) => p.id === state.roomId) || ROOM_PRESETS[0];
   return state.lang === 'en' ? r.fullEn : r.fullEs;
@@ -354,7 +406,9 @@ function getRoomFullName() {
 
 function setScreen(next) {
   state.screen = next;
-  ceilingGroup.visible = next !== 'map';
+  env.setCeilingVisible(next !== 'map');
+  $('hud-chars-btn').style.display = state.roomId === 'real_office' ? 'inline-flex' : 'none';
+  $('pause-chars-btn').style.display = state.roomId === 'real_office' ? 'inline-block' : 'none';
   landingEl.classList.toggle('hidden', next !== 'landing');
   gameUiEl.classList.toggle('active', next === 'playing');
   $('touch-pads').classList.toggle('active', next === 'playing');
@@ -423,9 +477,9 @@ function applyPhotoPreset(id) {
     orbit.target.set(state.playerPos.x, 1.25, state.playerPos.z - 0.8);
   } else {
     orbit.theta = 0.72;
-    orbit.phi = 1.15;
-    orbit.radius = 7.6;
-    orbit.target.set(0, 0.9, -1.2);
+    orbit.phi = state.roomId === 'real_office' ? 1.24 : 1.15;
+    orbit.radius = state.roomId === 'real_office' ? 6.2 : 7.6;
+    orbit.target.set(0, 1.05, -1.2);
   }
   renderChips();
 }
@@ -546,6 +600,11 @@ function performReleaseAttack() {
     });
   }
 
+  // Comedic office character dodge if swinging close to a coworker
+  if (state.roomId === 'real_office') {
+    characters.checkSwingDodge(state.playerPos, state.lang);
+  }
+
   if (hitAny) {
     if (!state.reducedMotion) state.shake = Math.max(state.shake, spec.shake * (isChargedCrit ? 1.6 : 1));
     state.hitstop = Math.max(state.hitstop, killedAny ? spec.hitstop : spec.hitstop * 0.45);
@@ -562,6 +621,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'escape' || k === 'p') {
     if ($('modal-how').classList.contains('open')) { $('modal-how').classList.remove('open'); return; }
     if ($('modal-settings').classList.contains('open')) { $('modal-settings').classList.remove('open'); return; }
+    if ($('modal-characters').classList.contains('open')) { $('modal-characters').classList.remove('open'); return; }
     if (state.screen === 'playing') setScreen('paused');
     else if (state.screen === 'paused' || state.screen === 'photo' || state.screen === 'map') setScreen('playing');
     return;
@@ -574,6 +634,8 @@ window.addEventListener('keydown', (e) => {
     setScreen(state.screen === 'map' ? 'playing' : 'map');
   } else if (k === 'n') {
     toggleNight();
+  } else if (k === 'c' && state.roomId === 'real_office') {
+    openCharactersModal();
   } else if (state.screen === 'playing') {
     if (k === '1') { weapons.setWeapon('bat'); renderChips(); }
     else if (k === '2') { weapons.setWeapon('sledge'); renderChips(); }
@@ -781,6 +843,30 @@ $('pause-cam-btn').addEventListener('click', () => {
   $('pause-cam-btn').textContent = `${t.cameraLabel}: ${t.camNames[state.cameraMode]}`;
 });
 $('pause-leave-btn').addEventListener('click', () => setScreen('landing'));
+
+$('landing-chars-btn').addEventListener('click', openCharactersModal);
+$('hud-chars-btn').addEventListener('click', openCharactersModal);
+$('pause-chars-btn').addEventListener('click', openCharactersModal);
+$('chars-reset-btn').addEventListener('click', () => {
+  const defaults = {};
+  CHARACTER_DEFS.forEach((c) => { defaults[c.id] = c.defaultName; });
+  document.querySelectorAll('#chars-list .char-input').forEach((inp) => {
+    inp.value = defaults[inp.dataset.charId] || '';
+  });
+});
+$('chars-save-btn').addEventListener('click', () => {
+  const next = {};
+  document.querySelectorAll('#chars-list .char-input').forEach((inp) => {
+    const id = inp.dataset.charId;
+    const def = CHARACTER_DEFS.find((c) => c.id === id);
+    const val = inp.value.trim().slice(0, 18);
+    next[id] = val || (def ? def.defaultName : 'Invitado');
+  });
+  saveCharacterNames(next);
+  characters.updateNames(next);
+  $('modal-characters').classList.remove('open');
+  showToast(state.lang === 'en' ? 'Character names updated!' : '¡Nombres actualizados!');
+});
 
 $('inv-again-btn').addEventListener('click', () => {
   loadRoom(state.roomId, state.seed);
@@ -1006,6 +1092,7 @@ function loop(now) {
 
     destruction.update(dt, elapsed, holdAnchor);
     debris.update(dt, elapsed);
+    characters.update(dt, elapsed);
     env.updateAtmosphere(dt, elapsed);
 
     const st = destruction.getStats();
@@ -1050,6 +1137,8 @@ function loop(now) {
       camera.fov = desiredFov;
       camera.updateProjectionMatrix();
     }
+    const maxCeil = state.roomId === 'real_office' ? 3.45 : 4.85;
+    env.setCeilingVisible(state.screen !== 'map' && camera.position.y < maxCeil);
     env.updateAtmosphere(rawDt, elapsed);
     hud.render(rawDt, { screen: state.screen });
   } else {

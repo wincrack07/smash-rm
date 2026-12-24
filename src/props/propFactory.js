@@ -7,6 +7,7 @@ import {
   createPosterTexture,
   createMarqueeTexture,
 } from '../engine/textures.js';
+import { buildRealOfficeProp } from './realOfficeProps.js';
 
 let cachedAssets = null;
 let propIdSeq = 1;
@@ -127,6 +128,7 @@ export function createProp(type, opts = {}) {
   let crackMeshes = [];
   let screenMat = null;
   let screenVariant = variant;
+  let onRealCrackScreen = null;
 
   switch (type) {
     case 'office_desk': {
@@ -574,8 +576,15 @@ export function createProp(type, opts = {}) {
       break;
     }
 
-    default:
+    default: {
+      const res = buildRealOfficeProp(type, g, meta, variant, seedText, (w, h, x, y, z, ry) => {
+        crackMeshes.push(addCrackPlane(g, w, h, x, y, z, ry, assets.crackTex));
+      });
+      if (res.handled && res.onCrackScreen) {
+        onRealCrackScreen = res.onCrackScreen;
+      }
       break;
+    }
   }
 
   enableShadows(g);
@@ -595,7 +604,9 @@ export function createProp(type, opts = {}) {
     updateVisualDamage(ratio) {
       if (ratio < 0.72) {
         crackMeshes.forEach((m) => { m.visible = true; });
-        if (screenMat) {
+        if (onRealCrackScreen) {
+          onRealCrackScreen();
+        } else if (screenMat) {
           const crackedTex = assets.getCrackedScreen(screenVariant);
           screenMat.map = crackedTex;
           screenMat.emissiveMap = crackedTex;
