@@ -32,6 +32,7 @@ const state = {
   aimY: window.innerHeight * 0.5,
   cursorOnCanvas: false,
   pointerLocked: false,
+  isTouch: Boolean('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia?.('(pointer: coarse)')?.matches || window.matchMedia?.('(any-pointer: coarse)')?.matches),
   combo: 0,
   comboTimer: 0,
   bestCombo: 0,
@@ -67,6 +68,7 @@ try {
   if (typeof saved.music === 'boolean') state.music = saved.music;
   if (typeof saved.night === 'boolean') state.night = saved.night;
   if (typeof saved.reducedMotion === 'boolean') state.reducedMotion = saved.reducedMotion;
+  if (typeof saved.isTouch === 'boolean') state.isTouch = saved.isTouch;
   if (['auto', 'high', 'low'].includes(saved.graphics)) state.graphics = saved.graphics;
 } catch {}
 
@@ -104,6 +106,27 @@ function showToast(msg) {
   toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), 2100);
 }
 
+function haptic(pattern) {
+  if (!state.isTouch || state.reducedMotion) return;
+  try { navigator.vibrate?.(pattern); } catch {}
+}
+
+function syncTouchMode(forceTouch = false) {
+  if (forceTouch && !state.isTouch) state.isTouch = true;
+  document.body.classList.toggle('touch-mode', state.isTouch);
+  const t = COPY[state.lang];
+  const pd = $('photo-drag');
+  const mh = $('map-hover-hint');
+  const hn = $('how-note');
+  const tog = $('tog-touch');
+  if (pd) pd.textContent = state.isTouch ? t.dragOrbitTouch : t.dragOrbit;
+  if (mh) mh.textContent = state.isTouch ? t.hoverInspectTouch : t.hoverInspect;
+  if (hn) hn.textContent = state.isTouch ? t.howNoteTouch : t.howNoteDesktop;
+  if (tog) tog.classList.toggle('on', state.isTouch);
+}
+
+window.addEventListener('touchstart', () => syncTouchMode(true), { passive: true, once: true });
+
 function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
@@ -112,6 +135,7 @@ function saveSettings() {
       music: state.music,
       night: state.night,
       reducedMotion: state.reducedMotion,
+      isTouch: state.isTouch,
       graphics: state.graphics,
     }));
   } catch {}
@@ -151,8 +175,10 @@ function registerHitJuice(amount, prop, pos, isDestroy, isChain, isCrit) {
     if (isCrit || prop.value >= 450) {
       hud.triggerFlash(state.furyActive ? '#d2ff47' : '#f33919', 0.2);
     }
+    haptic(isCrit ? 24 : 12);
     env.spawnImpactLight(pos, isCrit || state.furyActive ? '#d2ff47' : prop.material === 'glass' ? '#7cf7ee' : '#ff9944', isDestroy ? 9 : 4.5);
   } else {
+    haptic(8);
     env.spawnImpactLight(pos, isCrit ? '#d2ff47' : '#ffbb66', 4.2, 0.1);
   }
   sound.playImpact(prop.material, isDestroy, isCrit);
@@ -181,6 +207,7 @@ const destruction = createDestructionEngine(scene, debris, {
   },
   onExplosion(pos) {
     sound.playExplosion();
+    haptic([25, 25, 40]);
     if (state.roomId === 'real_office') {
       characters.triggerReaction(pos, state.lang, state.lang === 'en' ? 'GOING REMOTE!!' : '¡ME VOY A HOME OFFICE!', 9.0);
     }
@@ -190,7 +217,7 @@ const destruction = createDestructionEngine(scene, debris, {
     state.hitstop = Math.max(state.hitstop, 0.055);
   },
   onPickup() {
-    showToast(state.lang === 'en' ? 'Holding object — Right-click to throw!' : 'Objeto en mano — Clic der. para lanzar');
+    showToast(state.isTouch ? COPY[state.lang].pickupToastTouch : (state.lang === 'en' ? 'Holding object — Right-click to throw!' : 'Objeto en mano — Clic der. para lanzar'));
   },
   onThrow() {
     sound.playSwing(true);
@@ -280,14 +307,20 @@ function renderChips() {
     modeChips.appendChild(b);
   }
 
-  // Weapon dock
+  // Weapon dock with crisp SVG icons for desktop & mobile
+  const WEAPON_ICONS = {
+    bat: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4 8.5 15.5"/><path d="M18 2c1.2 1.2 2.8 2.8 4 4l-7.5 8.5-5-5L18 2z"/><path d="m7 17-3 3"/><circle cx="3.5" cy="20.5" r="1"/></svg>',
+    sledge: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 10 4 20"/><path d="m11 4 9 9-3.5 3.5-9-9L11 4z"/></svg>',
+    crowbar: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7a3 3 0 0 0-5.1-2.1L5 13.8V19h5.2"/><path d="M19 7v3"/><path d="M5 19l-2 2"/></svg>',
+    launcher: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><ellipse cx="12" cy="12" rx="7" ry="2.8"/></svg>',
+  };
   const dock = $('weapon-dock');
   dock.innerHTML = '';
   for (const w of t.weapons) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = `weapon-slot${weapons.getActiveId() === w.id ? ' active' : ''}`;
-    b.innerHTML = `<span class="wk">${w.key}</span><span class="w-name">${w.name}</span>`;
+    b.innerHTML = `${WEAPON_ICONS[w.id] || ''}<span class="wk">${w.key}</span><span class="w-name">${w.name}</span>`;
     b.addEventListener('click', () => {
       weapons.setWeapon(w.id);
       renderChips();
@@ -327,27 +360,39 @@ function applyCopy() {
   $('demo-btn').textContent = t.demoLink;
   $('landing-chars-btn').textContent = t.charsBtn;
   $('landing-chars-btn').classList.toggle('highlighted', state.roomId === 'real_office');
-  $('hud-chars-btn').textContent = t.charsHudBtn;
+  $('hud-chars-lbl').textContent = t.charsHudBtn;
   $('hud-chars-btn').style.display = state.roomId === 'real_office' ? 'inline-flex' : 'none';
+  $('hud-photo-lbl').textContent = t.hudPhoto;
+  $('hud-map-lbl').textContent = t.hudMap;
+  $('hud-night-lbl').textContent = state.lang === 'en' ? 'Night' : 'Noche';
+  $('hud-night-btn').classList.toggle('lit', state.night);
   $('pause-chars-btn').textContent = `${t.charsHudBtn} (C)`;
   $('pause-chars-btn').style.display = state.roomId === 'real_office' ? 'inline-block' : 'none';
   $('chars-title').textContent = t.charsTitle;
   $('chars-note').textContent = t.charsNote;
   $('chars-reset-btn').textContent = t.charsReset;
   $('chars-save-btn').textContent = t.charsSave;
+  $('touch-smash-lbl').textContent = t.touchSmash;
+  $('touch-throw-lbl').textContent = t.touchThrow;
+  $('touch-fury-lbl').textContent = t.touchFury;
+  $('touch-joy-lbl').textContent = t.joyMove;
+  $('lbl-touch').textContent = t.touchControls;
+  $('tog-touch').classList.toggle('on', state.isTouch);
   $('menu-how').textContent = t.menuHow;
   $('menu-settings').textContent = t.menuSettings;
   $('menu-night').textContent = state.night ? t.menuDay : t.menuNight;
   $('photo-title').textContent = t.photoModeTitle;
   $('map-title').textContent = t.mapModeTitle;
-  $('photo-map-btn').textContent = t.mapBtn;
-  $('map-photo-btn').textContent = t.photoBtn;
+  syncModeNavLabels();
   $('photo-resume-btn').textContent = `▶ ${t.resume}`;
   $('map-resume-btn').textContent = `▶ ${t.resume}`;
   $('photo-save-btn').textContent = `↓ ${t.saveShot}`;
-  $('photo-drag').textContent = t.dragOrbit;
-  $('map-hover-hint').textContent = t.hoverInspect;
   $('how-title').textContent = t.howTitle;
+  const howMob = $('how-keys-mobile');
+  if (howMob) {
+    howMob.innerHTML = t.howMobileRows.map(([lbl, key]) => `<div class="key-row"><span>${lbl}</span><span class="keys"><kbd>${key}</kbd></span></div>`).join('');
+  }
+  syncTouchMode(false);
   $('settings-title').textContent = t.settingsTitle;
   $('lbl-sound').textContent = t.sound;
   $('lbl-music').textContent = t.music;
@@ -361,8 +406,6 @@ function applyCopy() {
   $('pause-crate-btn').textContent = t.spawnCrate;
   $('pause-leave-btn').textContent = t.leaveRoom;
   $('pause-cam-btn').textContent = `${t.cameraLabel}: ${t.camNames[state.cameraMode]}`;
-  $('hud-night-btn').textContent = state.lang === 'en' ? 'Night' : 'Noche';
-  $('hud-night-btn').classList.toggle('lit', state.night);
   $('invoice-title').textContent = t.invoiceTitle;
   $('inv-again-btn').textContent = t.playAgain;
   $('inv-home-btn').textContent = t.backHome;
@@ -405,13 +448,14 @@ function getRoomFullName() {
 }
 
 function setScreen(next) {
+  resetTouchInteractions();
   state.screen = next;
   env.setCeilingVisible(next !== 'map');
   $('hud-chars-btn').style.display = state.roomId === 'real_office' ? 'inline-flex' : 'none';
   $('pause-chars-btn').style.display = state.roomId === 'real_office' ? 'inline-block' : 'none';
   landingEl.classList.toggle('hidden', next !== 'landing');
   gameUiEl.classList.toggle('active', next === 'playing');
-  $('touch-pads').classList.toggle('active', next === 'playing');
+  $('touch-controls').classList.toggle('active', next === 'playing');
   photoUiEl.classList.toggle('active', next === 'photo');
   mapUiEl.classList.toggle('active', next === 'map');
   mapTooltipEl.style.display = 'none';
@@ -532,17 +576,23 @@ function activateFury() {
   state.furyActive = true;
   state.furyTimeLeft = 7.0;
   sound.playFuryStart();
+  haptic([18, 20, 30]);
   hud.triggerFlash('#d2ff47', 0.38);
   showToast(COPY[state.lang].furyActive);
 }
 
-// Compute aim ray directly from reticle coordinates (works with or without Pointer Lock!)
+// Compute aim ray directly from reticle coordinates (center-locked in pointer lock, TP, or touch mode!)
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const camDir = new THREE.Vector3();
 
+function getBaseFov() {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  return aspect < 1 ? Math.min(88, 68 + (1 - aspect) * 34) : 68;
+}
+
 function getAimRay() {
-  if (state.pointerLocked || state.cameraMode !== 0) {
+  if (state.pointerLocked || state.cameraMode !== 0 || state.isTouch) {
     ndc.set(0, 0);
   } else {
     ndc.set((state.aimX / window.innerWidth) * 2 - 1, -(state.aimY / window.innerHeight) * 2 + 1);
@@ -609,6 +659,75 @@ function performReleaseAttack() {
     if (!state.reducedMotion) state.shake = Math.max(state.shake, spec.shake * (isChargedCrit ? 1.6 : 1));
     state.hitstop = Math.max(state.hitstop, killedAny ? spec.hitstop : spec.hitstop * 0.45);
   }
+}
+
+// Touch gesture states (virtual joystick, touch-drag look, pinch zoom, press-and-hold smash)
+const joy = { pointerId: null, originX: 0, originY: 0, dx: 0, dy: 0, maxR: 40, floating: false, sprint: false };
+const touchLook = { pointerId: null, lastX: 0, lastY: 0, startX: 0, startY: 0, startTime: 0, moved: 0 };
+const activeCanvasPointers = new Map();
+let pinchStartDist = 0;
+let pinchStartRadius = 0;
+let orbitTapStart = { x: 0, y: 0, time: 0, moved: 0, pointerId: null };
+let smashPointerId = null;
+
+function resetJoyVisual() {
+  joy.pointerId = null;
+  joy.dx = 0;
+  joy.dy = 0;
+  joy.floating = false;
+  joy.sprint = false;
+  const joyEl = $('touch-joy');
+  const knobEl = $('touch-joy-knob');
+  if (joyEl) {
+    joyEl.classList.remove('active', 'floating', 'sprint');
+    joyEl.style.left = '';
+    joyEl.style.top = '';
+    joyEl.style.bottom = '';
+  }
+  if (knobEl) knobEl.style.transform = 'translate3d(0px, 0px, 0px)';
+}
+
+function resetTouchInteractions() {
+  resetJoyVisual();
+  touchLook.pointerId = null;
+  touchLook.moved = 0;
+  activeCanvasPointers.clear();
+  pinchStartDist = 0;
+  orbit.dragging = false;
+  orbitTapStart.pointerId = null;
+  if (smashPointerId !== null) {
+    smashPointerId = null;
+    weapons.cancelCharge();
+  }
+  const smashEl = $('touch-smash');
+  if (smashEl) smashEl.classList.remove('charging', 'crit-ready');
+}
+
+function updateJoyFromPointer(clientX, clientY) {
+  let vx = clientX - joy.originX;
+  let vy = clientY - joy.originY;
+  const dist = Math.hypot(vx, vy);
+  if (dist > joy.maxR) {
+    const s = joy.maxR / dist;
+    vx *= s;
+    vy *= s;
+  }
+  const normX = vx / joy.maxR;
+  const normY = vy / joy.maxR;
+  const mag = Math.hypot(normX, normY);
+  if (mag < 0.10) {
+    joy.dx = 0;
+    joy.dy = 0;
+    joy.sprint = false;
+  } else {
+    joy.dx = normX;
+    joy.dy = normY;
+    joy.sprint = mag > 0.85;
+  }
+  const joyEl = $('touch-joy');
+  if (joyEl) joyEl.classList.toggle('sprint', joy.sprint);
+  const knobEl = $('touch-joy-knob');
+  if (knobEl) knobEl.style.transform = `translate3d(${vx.toFixed(1)}px, ${vy.toFixed(1)}px, 0px)`;
 }
 
 // Input state
@@ -685,18 +804,74 @@ document.addEventListener('pointerlockchange', () => {
 
 // Mouse / touch interaction on 3D canvas
 canvas3d.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas3d.addEventListener('pointerenter', (e) => {
+  if (e.pointerType !== 'touch') state.cursorOnCanvas = true;
+});
+canvas3d.addEventListener('pointerleave', (e) => {
+  if (e.pointerType !== 'touch') state.cursorOnCanvas = false;
+});
+
+function getPinchDistance() {
+  const pts = Array.from(activeCanvasPointers.values());
+  if (pts.length < 2) return 0;
+  return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+}
 
 canvas3d.addEventListener('pointerdown', (e) => {
   sound.unlock();
+  if (e.pointerType === 'touch') syncTouchMode(true);
+
   if (state.screen === 'photo' || state.screen === 'map') {
-    orbit.dragging = true;
-    orbit.lastX = e.clientX;
-    orbit.lastY = e.clientY;
+    activeCanvasPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas3d.setPointerCapture?.(e.pointerId);
+    if (activeCanvasPointers.size === 2) {
+      orbit.dragging = false;
+      orbitTapStart.pointerId = null;
+      pinchStartDist = getPinchDistance();
+      pinchStartRadius = orbit.radius;
+    } else if (activeCanvasPointers.size === 1) {
+      orbit.dragging = true;
+      orbit.lastX = e.clientX;
+      orbit.lastY = e.clientY;
+      orbitTapStart = { x: e.clientX, y: e.clientY, time: performance.now(), moved: 0, pointerId: e.pointerId };
+    }
     return;
   }
   if (state.screen !== 'playing') return;
 
+  if (e.pointerType === 'touch') {
+    if (e.clientX < window.innerWidth * 0.44 && e.clientY > 92 && joy.pointerId === null) {
+      const x = Math.max(62, Math.min(window.innerWidth * 0.44, e.clientX));
+      const y = Math.max(140, Math.min(window.innerHeight - 110, e.clientY));
+      const joyEl = $('touch-joy');
+      joy.floating = true;
+      joy.pointerId = e.pointerId;
+      joy.originX = x;
+      joy.originY = y;
+      joy.maxR = Math.max(30, (joyEl?.offsetWidth || 112) * 0.36);
+      if (joyEl) {
+        joyEl.style.left = `${x}px`;
+        joyEl.style.top = `${y}px`;
+        joyEl.style.bottom = 'auto';
+        joyEl.classList.add('active', 'floating');
+      }
+      canvas3d.setPointerCapture?.(e.pointerId);
+      updateJoyFromPointer(e.clientX, e.clientY);
+      return;
+    }
+    if (touchLook.pointerId !== null) return;
+    touchLook.pointerId = e.pointerId;
+    touchLook.lastX = e.clientX;
+    touchLook.lastY = e.clientY;
+    touchLook.startX = e.clientX;
+    touchLook.startY = e.clientY;
+    touchLook.startTime = performance.now();
+    touchLook.moved = 0;
+    canvas3d.setPointerCapture?.(e.pointerId);
+    return;
+  }
+
+  state.cursorOnCanvas = true;
   if (e.button === 2) {
     orbit.dragging = true;
     orbit.lastX = e.clientX;
@@ -712,21 +887,54 @@ canvas3d.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch' && !state.isTouch) syncTouchMode(true);
+
   if (state.screen === 'photo' || state.screen === 'map') {
-    if (orbit.dragging) {
+    if (activeCanvasPointers.has(e.pointerId)) {
+      activeCanvasPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (activeCanvasPointers.size >= 2 && pinchStartDist > 8) {
+      const dist = getPinchDistance();
+      if (dist > 8) {
+        orbit.radius = Math.max(1.5, Math.min(20, pinchStartRadius * (pinchStartDist / dist)));
+      }
+      return;
+    }
+    if (orbit.dragging && activeCanvasPointers.size <= 1) {
       const dx = e.clientX - orbit.lastX;
       const dy = e.clientY - orbit.lastY;
       orbit.lastX = e.clientX;
       orbit.lastY = e.clientY;
       orbit.theta -= dx * 0.008;
       orbit.phi = Math.max(0.18, Math.min(1.48, orbit.phi - dy * 0.008));
+      if (orbitTapStart.pointerId === e.pointerId) {
+        orbitTapStart.moved += Math.hypot(dx, dy);
+      }
     }
-    if (state.screen === 'map') {
+    if (state.screen === 'map' && e.pointerType !== 'touch') {
       updateMapHover(e.clientX, e.clientY);
     }
     return;
   }
   if (state.screen !== 'playing') return;
+
+  if (joy.floating && joy.pointerId === e.pointerId) {
+    updateJoyFromPointer(e.clientX, e.clientY);
+    return;
+  }
+
+  if (e.pointerType === 'touch') {
+    if (touchLook.pointerId === e.pointerId) {
+      const dx = e.clientX - touchLook.lastX;
+      const dy = e.clientY - touchLook.lastY;
+      touchLook.lastX = e.clientX;
+      touchLook.lastY = e.clientY;
+      touchLook.moved += Math.hypot(dx, dy);
+      state.yaw -= dx * 0.0056;
+      state.pitch = Math.max(-0.82, Math.min(0.72, state.pitch - dy * 0.0044));
+    }
+    return;
+  }
 
   if (state.pointerLocked) {
     state.yaw -= e.movementX * 0.0024;
@@ -745,14 +953,63 @@ window.addEventListener('pointermove', (e) => {
   }
 });
 
-window.addEventListener('pointerup', (e) => {
-  if (e.button === 2 || state.screen === 'photo' || state.screen === 'map') {
+function handleCanvasPointerEnd(e) {
+  if (state.screen === 'photo' || state.screen === 'map') {
+    if (
+      state.screen === 'map' &&
+      e.type === 'pointerup' &&
+      orbitTapStart.pointerId === e.pointerId &&
+      orbitTapStart.moved < 12 &&
+      performance.now() - orbitTapStart.time < 320 &&
+      activeCanvasPointers.size === 1
+    ) {
+      updateMapHover(e.clientX, e.clientY);
+    }
+    activeCanvasPointers.delete(e.pointerId);
+    if (activeCanvasPointers.size < 2) pinchStartDist = 0;
+    if (activeCanvasPointers.size === 1) {
+      const remaining = Array.from(activeCanvasPointers.values())[0];
+      orbit.lastX = remaining.x;
+      orbit.lastY = remaining.y;
+      orbit.dragging = true;
+    } else if (activeCanvasPointers.size === 0) {
+      orbit.dragging = false;
+      orbitTapStart.pointerId = null;
+    }
+    return;
+  }
+
+  if (joy.floating && joy.pointerId === e.pointerId) {
+    resetJoyVisual();
+    return;
+  }
+
+  if (e.pointerType === 'touch') {
+    if (touchLook.pointerId === e.pointerId) {
+      const isQuickTap =
+        e.type === 'pointerup' &&
+        touchLook.moved < 12 &&
+        performance.now() - touchLook.startTime < 240;
+      touchLook.pointerId = null;
+      touchLook.moved = 0;
+      if (isQuickTap && state.screen === 'playing') {
+        weapons.startCharge();
+        performReleaseAttack();
+      }
+    }
+    return;
+  }
+
+  if (e.button === 2) {
     orbit.dragging = false;
   }
   if (e.button === 0 && state.screen === 'playing' && weapons.isCharging()) {
     performReleaseAttack();
   }
-});
+}
+
+window.addEventListener('pointerup', handleCanvasPointerEnd);
+window.addEventListener('pointercancel', handleCanvasPointerEnd);
 
 canvas3d.addEventListener('wheel', (e) => {
   if (state.screen === 'photo' || state.screen === 'map') {
@@ -771,8 +1028,8 @@ function updateMapHover(mx, my) {
     const name = state.lang === 'en' ? p.nameEn : p.nameEs;
     const st = t[p.getStateLabel()];
     mapTooltipEl.innerHTML = `<strong>${name}</strong>${p.material.toUpperCase()} · $${p.value} · ${st}`;
-    mapTooltipEl.style.left = `${Math.min(window.innerWidth - 200, mx + 14)}px`;
-    mapTooltipEl.style.top = `${Math.max(12, my - 44)}px`;
+    mapTooltipEl.style.left = `${Math.max(10, Math.min(window.innerWidth - 210, mx - 90))}px`;
+    mapTooltipEl.style.top = `${Math.max(66, Math.min(window.innerHeight - 130, my - 56))}px`;
     mapTooltipEl.style.display = 'block';
   } else {
     mapTooltipEl.style.display = 'none';
@@ -825,6 +1082,9 @@ $('photo-save-btn').addEventListener('click', () => {
 
 $('map-photo-btn').addEventListener('click', () => setScreen('photo'));
 $('map-resume-btn').addEventListener('click', () => setScreen('playing'));
+$('map-zoom-in').addEventListener('click', () => { orbit.radius = Math.max(2.5, orbit.radius - 1.2); });
+$('map-zoom-out').addEventListener('click', () => { orbit.radius = Math.min(20, orbit.radius + 1.2); });
+$('map-reset').addEventListener('click', () => applyMapPreset('room'));
 
 $('pause-settings-btn').addEventListener('click', () => $('modal-settings').classList.add('open'));
 $('pause-resume-btn').addEventListener('click', () => setScreen('playing'));
@@ -874,13 +1134,81 @@ $('inv-again-btn').addEventListener('click', () => {
 });
 $('inv-home-btn').addEventListener('click', () => setScreen('landing'));
 
-// Mobile touch pads
-$('touch-smash').addEventListener('click', () => { weapons.startCharge(); performReleaseAttack(); });
-$('touch-throw').addEventListener('click', () => {
+// Virtual Joystick (left thumb analog move)
+const joyEl = $('touch-joy');
+joyEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  sound.unlock();
+  if (e.pointerType === 'touch') syncTouchMode(true);
+  if (joy.pointerId !== null) return;
+  const rect = joyEl.getBoundingClientRect();
+  joy.pointerId = e.pointerId;
+  joy.originX = rect.left + rect.width * 0.5;
+  joy.originY = rect.top + rect.height * 0.5;
+  joy.maxR = Math.max(28, rect.width * 0.36);
+  joyEl.classList.add('active');
+  joyEl.setPointerCapture?.(e.pointerId);
+  updateJoyFromPointer(e.clientX, e.clientY);
+});
+joyEl.addEventListener('pointermove', (e) => {
+  if (joy.pointerId !== e.pointerId) return;
+  e.preventDefault();
+  e.stopPropagation();
+  updateJoyFromPointer(e.clientX, e.clientY);
+});
+const endJoy = (e) => {
+  if (joy.pointerId !== e.pointerId) return;
+  resetJoyVisual();
+};
+joyEl.addEventListener('pointerup', endJoy);
+joyEl.addEventListener('pointercancel', endJoy);
+joyEl.addEventListener('lostpointercapture', endJoy);
+
+// Mobile action pads (zero-latency pointerdown + press-and-hold critical charge)
+const touchSmashBtn = $('touch-smash');
+const touchThrowBtn = $('touch-throw');
+const touchFuryBtn = $('touch-fury');
+const touchFuryPctEl = $('touch-fury-pct');
+
+touchSmashBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  sound.unlock();
+  if (e.pointerType === 'touch') syncTouchMode(true);
+  if (smashPointerId !== null) return;
+  smashPointerId = e.pointerId;
+  touchSmashBtn.setPointerCapture?.(e.pointerId);
+  touchSmashBtn.classList.add('charging');
+  weapons.startCharge();
+});
+const endSmash = (e) => {
+  if (smashPointerId !== e.pointerId) return;
+  smashPointerId = null;
+  touchSmashBtn.classList.remove('charging', 'crit-ready');
+  if (weapons.isCharging()) performReleaseAttack();
+};
+touchSmashBtn.addEventListener('pointerup', endSmash);
+touchSmashBtn.addEventListener('pointercancel', endSmash);
+touchSmashBtn.addEventListener('lostpointercapture', endSmash);
+
+touchThrowBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  sound.unlock();
+  if (e.pointerType === 'touch') syncTouchMode(true);
   const ray = getAimRay();
   destruction.pickupOrThrow(ray, state.playerPos, ray.direction);
+  haptic(10);
 });
-$('touch-fury').addEventListener('click', activateFury);
+
+touchFuryBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  sound.unlock();
+  if (e.pointerType === 'touch') syncTouchMode(true);
+  activateFury();
+});
 
 // Settings toggles
 $('tog-sound').addEventListener('click', () => {
@@ -901,6 +1229,12 @@ $('tog-motion').addEventListener('click', () => {
   saveSettings();
   applyCopy();
 });
+$('tog-touch').addEventListener('click', () => {
+  state.isTouch = !state.isTouch;
+  syncTouchMode(false);
+  saveSettings();
+  applyCopy();
+});
 $('sel-graphics').addEventListener('change', (e) => {
   state.graphics = e.target.value;
   env.applyGraphicsQuality(state.graphics);
@@ -913,17 +1247,31 @@ $('sel-lang').addEventListener('change', (e) => {
   applyCopy();
 });
 
-// Close buttons for modals
+// Close buttons & backdrop tap-to-close for dismissible modals
 document.querySelectorAll('[data-close]').forEach((btn) => {
   btn.addEventListener('click', () => {
     $(btn.getAttribute('data-close')).classList.remove('open');
   });
 });
+['modal-how', 'modal-settings', 'modal-characters'].forEach((id) => {
+  const el = $(id);
+  el.addEventListener('click', (e) => {
+    if (e.target === el) el.classList.remove('open');
+  });
+});
 
 // Resize handling
+function syncModeNavLabels() {
+  const t = COPY[state.lang];
+  const compact = window.innerWidth <= 680;
+  $('photo-map-btn').textContent = compact ? t.hudMap : t.mapBtn;
+  $('map-photo-btn').textContent = compact ? t.hudPhoto : t.photoBtn;
+}
+
 function handleResize() {
   env.resize();
   hud.resize();
+  syncModeNavLabels();
   prevScreen = null;
 }
 window.addEventListener('resize', handleResize);
@@ -935,6 +1283,10 @@ let lastTime = performance.now();
 let elapsed = 0;
 let slowFrameAccum = 0;
 let prevScreen = null;
+let lastFuryPct = -1;
+let lastFuryState = '';
+let lastHolding = false;
+let lastCritReady = false;
 const tmpForward = new THREE.Vector3();
 const tmpRight = new THREE.Vector3();
 const tmpMove = new THREE.Vector3();
@@ -1005,28 +1357,41 @@ function loop(now) {
       }
     }
 
-    // Turn camera with Left/Right arrow keys or gentle horizontal mouse-edge steering
+    // Turn camera with Left/Right arrow keys or gentle horizontal mouse-edge steering (desktop only)
     const turnSpeed = 2.0;
     if (keys.has('arrowleft')) state.yaw += turnSpeed * dt;
     if (keys.has('arrowright')) state.yaw -= turnSpeed * dt;
 
-    if (!state.pointerLocked && !orbit.dragging && state.cursorOnCanvas && state.aimY > 88 && state.aimY < window.innerHeight - 92) {
+    if (!state.isTouch && !state.pointerLocked && !orbit.dragging && state.cursorOnCanvas && state.aimY > 88 && state.aimY < window.innerHeight - 92) {
       const nx = (state.aimX / window.innerWidth) * 2 - 1;
       if (Math.abs(nx) > 0.72) {
         state.yaw -= Math.sign(nx) * (Math.abs(nx) - 0.72) * 3.0 * dt;
       }
     }
 
-    // Movement
+    // Movement (keyboard + left analog virtual joystick)
     tmpForward.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
     tmpRight.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
     tmpMove.set(0, 0, 0);
-    if (keys.has('w') || keys.has('arrowup')) tmpMove.add(tmpForward);
-    if (keys.has('s') || keys.has('arrowdown')) tmpMove.sub(tmpForward);
-    if (keys.has('d')) tmpMove.add(tmpRight);
-    if (keys.has('a')) tmpMove.sub(tmpRight);
+    let usingKeyMove = false;
+    if (keys.has('w') || keys.has('arrowup')) { tmpMove.add(tmpForward); usingKeyMove = true; }
+    if (keys.has('s') || keys.has('arrowdown')) { tmpMove.sub(tmpForward); usingKeyMove = true; }
+    if (keys.has('d')) { tmpMove.add(tmpRight); usingKeyMove = true; }
+    if (keys.has('a')) { tmpMove.sub(tmpRight); usingKeyMove = true; }
 
-    const speed = (keys.has('shift') ? 6.6 : 4.2) * (state.furyActive ? 1.25 : 1.0);
+    const joyMag = Math.min(1, Math.hypot(joy.dx, joy.dy));
+    if (joyMag > 0) {
+      tmpMove.addScaledVector(tmpForward, -joy.dy);
+      tmpMove.addScaledVector(tmpRight, joy.dx);
+    }
+
+    let speed = 0;
+    if (usingKeyMove) {
+      speed = (keys.has('shift') ? 6.6 : 4.2) * (state.furyActive ? 1.25 : 1.0);
+    } else if (joyMag > 0) {
+      speed = (joyMag > 0.85 ? 5.6 : 4.6) * joyMag * (state.furyActive ? 1.25 : 1.0);
+    }
+
     let moveMag = 0;
     if (tmpMove.lengthSq() > 0.001) {
       tmpMove.normalize().multiplyScalar(speed * dt);
@@ -1065,8 +1430,9 @@ function loop(now) {
       camera.lookAt(state.playerPos.x - Math.sin(state.yaw) * 2.0, 1.25 + state.pitch * 1.2, state.playerPos.z - Math.cos(state.yaw) * 2.0);
     }
 
-    // Dynamic FOV kick on charge / Fury
-    const targetFov = state.furyActive ? 74 : 68 - weapons.getCharge() * 6.5;
+    // Dynamic portrait-adaptive FOV kick on charge / Fury
+    const baseFov = getBaseFov();
+    const targetFov = state.furyActive ? baseFov + 6 : baseFov - weapons.getCharge() * 6.5;
     if (Math.abs(targetFov - camera.fov) > 0.01) {
       camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
       camera.updateProjectionMatrix();
@@ -1088,6 +1454,7 @@ function loop(now) {
       showTP: state.cameraMode !== 0,
       furyActive: state.furyActive,
       camDir: ray.direction,
+      aspect: camera.aspect,
     });
 
     destruction.update(dt, elapsed, holdAnchor);
@@ -1095,11 +1462,37 @@ function loop(now) {
     characters.update(dt, elapsed);
     env.updateAtmosphere(dt, elapsed);
 
+    const isHolding = Boolean(destruction.getHeldProp());
+    const charge = weapons.getCharge();
+    const critReady = weapons.isCharging() && charge >= 0.62;
+    const fPct = Math.round(state.furyActive ? (state.furyTimeLeft / 7) * 100 : state.fury);
+    const fState = state.furyActive ? 'active' : state.fury >= 100 ? 'ready' : '';
+    if (fPct !== lastFuryPct) {
+      lastFuryPct = fPct;
+      touchFuryBtn.style.setProperty('--fury-deg', `${(fPct * 3.6).toFixed(1)}deg`);
+      touchFuryPctEl.textContent = `${fPct}%`;
+    }
+    if (fState !== lastFuryState) {
+      lastFuryState = fState;
+      touchFuryBtn.classList.toggle('ready', fState === 'ready');
+      touchFuryBtn.classList.toggle('active', fState === 'active');
+    }
+    if (isHolding !== lastHolding) {
+      lastHolding = isHolding;
+      touchThrowBtn.classList.toggle('holding', isHolding);
+    }
+    if (critReady !== lastCritReady) {
+      lastCritReady = critReady;
+      touchSmashBtn.classList.toggle('crit-ready', critReady);
+    }
+
     const st = destruction.getStats();
+    const centerAim = state.pointerLocked || state.cameraMode !== 0 || state.isTouch;
     hud.render(dt, {
       screen: 'playing',
       copy: COPY[state.lang],
       lang: state.lang,
+      isTouch: state.isTouch,
       mode: state.mode,
       elapsedRun: state.elapsedRun,
       timeRemaining: state.timeRemaining,
@@ -1112,11 +1505,11 @@ function loop(now) {
       fury: state.fury,
       furyActive: state.furyActive,
       furyTimeLeft: state.furyTimeLeft,
-      aimX: state.pointerLocked || state.cameraMode !== 0 ? window.innerWidth * 0.5 : state.aimX,
-      aimY: state.pointerLocked || state.cameraMode !== 0 ? window.innerHeight * 0.5 : state.aimY,
-      charge: weapons.getCharge(),
+      aimX: centerAim ? window.innerWidth * 0.5 : state.aimX,
+      aimY: centerAim ? window.innerHeight * 0.5 : state.aimY,
+      charge,
       targetProp: state.targetProp,
-      holdingProp: Boolean(destruction.getHeldProp()),
+      holdingProp: isHolding,
     });
   } else if (state.screen === 'photo' || state.screen === 'map') {
     // Scene is frozen in Photo Mode / Room Map — show operator rig cleanly
@@ -1132,7 +1525,10 @@ function loop(now) {
       orbit.target.z + orbit.radius * sinPhi * Math.cos(orbit.theta)
     );
     camera.lookAt(orbit.target);
-    const desiredFov = state.screen === 'map' ? 48 : 56;
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const desiredFov = state.screen === 'map'
+      ? (aspect < 1 ? Math.min(68, 48 + (1 - aspect) * 34) : 48)
+      : (aspect < 1 ? Math.min(74, 56 + (1 - aspect) * 30) : 56);
     if (camera.fov !== desiredFov) {
       camera.fov = desiredFov;
       camera.updateProjectionMatrix();

@@ -22,11 +22,15 @@
 html, body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: var(--sheet);
   color: var(--ink);
   font-family: 'Instrument Sans', system-ui, -apple-system, sans-serif;
   user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  overscroll-behavior: none;
 }
 
 #screen, #hud {
@@ -37,20 +41,24 @@ html, body {
   display: block;
 }
 
-#screen { z-index: 1; cursor: crosshair; }
+#screen { z-index: 1; cursor: crosshair; touch-action: none; }
 #hud { z-index: 2; pointer-events: none; }
 
 /* Landing page — exact editorial aesthetic of git.gp */
 #landing {
   position: fixed;
   inset: 0;
+  height: 100dvh;
   z-index: 10;
   background: radial-gradient(circle at 50% 35%, #ffffff 0%, var(--sheet) 58%, #eef1ea 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 24px 20px;
+  justify-content: flex-start;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding: calc(56px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
   transition: opacity 0.28s ease, visibility 0.28s ease;
 }
 
@@ -123,6 +131,7 @@ html, body {
 .landing-center {
   width: 100%;
   max-width: 560px;
+  margin: auto 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -352,6 +361,7 @@ html, body {
 }
 .glass-icon-btn:hover { background: rgba(9, 41, 34, 0.94); transform: translateY(-1px); }
 .glass-icon-btn.lit { background: var(--lime); color: var(--ink); border-color: var(--lime); }
+.glass-icon-btn svg { flex-shrink: 0; display: block; }
 
 .weapon-dock {
   position: fixed;
@@ -370,17 +380,18 @@ html, body {
   border: none;
   background: transparent;
   color: rgba(252, 252, 249, 0.78);
-  padding: 7px 11px;
+  padding: 6px 9px;
   border-radius: 9px;
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   transition: all 0.12s ease;
 }
+.weapon-slot svg { flex-shrink: 0; display: block; }
 .weapon-slot:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
 .weapon-slot.active { background: var(--lime); color: var(--ink); }
 .weapon-slot .wk {
@@ -395,22 +406,20 @@ html, body {
   left: 50%;
   transform: translateX(-50%);
   font-family: 'IBM Plex Mono', monospace;
-  font-size: 10.5px;
-  color: rgba(252, 252, 249, 0.85);
-  background: rgba(1, 38, 36, 0.62);
+  font-size: 10px;
+  color: rgba(252, 252, 249, 0.88);
+  background: rgba(1, 38, 36, 0.68);
   backdrop-filter: blur(6px);
-  padding: 6px 13px;
+  padding: 6px 11px;
   border-radius: 999px;
   white-space: nowrap;
   pointer-events: none;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1200px) {
   .hint-bar { display: none; }
 }
-@media (max-width: 760px) {
-  .weapon-slot span.w-name { display: none; }
-}
+body.touch-mode .hint-bar { display: none; }
 
 /* Photo Mode & Room Map overlays (exact git.gp layout) */
 #photo-ui, #map-ui {
@@ -485,8 +494,12 @@ html, body {
   left: 26px;
   bottom: 22px;
   color: #fcfcf9;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
   font-family: 'IBM Plex Mono', monospace;
+  background: rgba(1, 38, 36, 0.72);
+  backdrop-filter: blur(8px);
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 .mode-bottom-left .big { font-size: 13px; font-weight: 600; }
 .mode-bottom-left .lime { font-size: 11px; color: var(--lime); margin-top: 3px; }
@@ -555,6 +568,7 @@ html, body {
   padding: 20px;
 }
 .modal-backdrop.open { display: flex; }
+#modal-how, #modal-settings, #modal-characters { z-index: 35; }
 
 .modal-card {
   width: 100%;
@@ -792,39 +806,399 @@ kbd {
   margin-left: 8px;
 }
 
-/* Mobile touch pads */
+/* Mobile touch controls (virtual joystick + ergonomic action cluster) */
+.touch-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  display: none;
+}
+body.touch-mode .touch-controls.active { display: block; }
+@media (pointer: coarse) {
+  .touch-controls.active { display: block; }
+}
+
+.touch-joy {
+  position: fixed;
+  left: calc(16px + env(safe-area-inset-left));
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.touch-joy-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(1, 38, 36, 0.38);
+  border: 1.5px solid rgba(252, 252, 249, 0.24);
+  backdrop-filter: blur(6px);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.touch-joy.active .touch-joy-ring {
+  background: rgba(1, 38, 36, 0.56);
+  border-color: rgba(210, 255, 71, 0.65);
+}
+.joy-pip {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(252, 252, 249, 0.34);
+}
+.joy-pip.n { top: 8px; left: 50%; transform: translateX(-50%); }
+.joy-pip.s { bottom: 8px; left: 50%; transform: translateX(-50%); }
+.joy-pip.e { right: 8px; top: 50%; transform: translateY(-50%); }
+.joy-pip.w { left: 8px; top: 50%; transform: translateY(-50%); }
+
+.touch-joy.floating {
+  transform: translate(-50%, -50%);
+}
+.touch-joy.sprint .touch-joy-ring {
+  border-color: var(--cyan);
+  box-shadow: 0 0 18px rgba(44, 242, 255, 0.35);
+}
+.touch-joy-knob {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(252, 252, 249, 0.86);
+  border: 2px solid rgba(9, 41, 34, 0.2);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  will-change: transform;
+  pointer-events: none;
+  transition: background 0.12s ease;
+}
+.touch-joy:not(.active) .touch-joy-knob {
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.12s ease;
+}
+.touch-joy.active .touch-joy-knob {
+  background: var(--lime);
+  border-color: rgba(9, 41, 34, 0.4);
+}
+.joy-lbl {
+  position: absolute;
+  bottom: 11px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(252, 252, 249, 0.72);
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.touch-joy.active .joy-lbl { opacity: 0; }
+
 .touch-pads {
   position: fixed;
-  bottom: 78px;
-  right: 18px;
-  display: none;
-  gap: 8px;
-  z-index: 6;
-}
-@media (pointer: coarse) {
-  .touch-pads.active { display: flex; }
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  width: 140px;
+  height: 140px;
+  pointer-events: none;
 }
 .touch-btn {
-  width: 56px;
-  height: 56px;
+  position: absolute;
   border-radius: 50%;
   background: var(--glass);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
   color: #fcfcf9;
   font-family: 'IBM Plex Mono', monospace;
-  font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   backdrop-filter: blur(8px);
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.26);
+  transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
-.touch-btn:active { background: var(--lime); color: var(--ink); }
+.touch-btn svg { display: block; flex-shrink: 0; }
+.touch-btn .tb-lbl { font-size: 9.5px; letter-spacing: 0.03em; line-height: 1; }
+.touch-btn .tb-sub { font-size: 9px; opacity: 0.8; line-height: 1; }
+.touch-btn:active { transform: scale(0.92); }
+
+.touch-smash {
+  right: 0;
+  bottom: 0;
+  width: 74px;
+  height: 74px;
+  background: rgba(243, 57, 25, 0.88);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.touch-smash.charging {
+  transform: scale(0.91);
+  border-color: var(--lime);
+  box-shadow: 0 0 0 4px rgba(210, 255, 71, 0.32), 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.touch-smash.crit-ready {
+  background: var(--lime);
+  color: var(--ink);
+  border-color: #fff;
+  box-shadow: 0 0 0 5px rgba(210, 255, 71, 0.45), 0 0 22px rgba(210, 255, 71, 0.6);
+}
+
+.touch-throw {
+  right: 82px;
+  bottom: 8px;
+  width: 52px;
+  height: 52px;
+}
+.touch-throw.holding {
+  background: var(--lime);
+  color: var(--ink);
+  border-color: var(--lime);
+}
+
+.touch-fury {
+  right: 8px;
+  bottom: 84px;
+  width: 52px;
+  height: 52px;
+  --fury-deg: 0deg;
+  background:
+    radial-gradient(circle, rgba(1, 38, 36, 0.88) 64%, transparent 66%),
+    conic-gradient(var(--cyan) var(--fury-deg), rgba(255, 255, 255, 0.14) 0deg);
+  border-color: rgba(44, 242, 255, 0.35);
+}
+.touch-fury.ready,
+.touch-fury.active {
+  background: var(--lime);
+  color: var(--ink);
+  border-color: #fff;
+  animation: furyPulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes furyPulse {
+  from { box-shadow: 0 0 0 0 rgba(210, 255, 71, 0.45); transform: scale(1); }
+  to { box-shadow: 0 0 0 7px rgba(210, 255, 71, 0.08); transform: scale(1.06); }
+}
+
+/* How-to modal desktop vs touch rows */
+.how-keys-mobile { display: none; }
+body.touch-mode #how-keys-desktop { display: none; }
+body.touch-mode .how-keys-mobile { display: block; }
+
+/* Centered compact weapon dock on touch / narrow screens */
+@media (max-width: 760px) {
+  .weapon-dock {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    padding: 4px;
+    gap: 4px;
+  }
+  .weapon-slot {
+    flex-direction: column;
+    gap: 2px;
+    min-width: 50px;
+    height: 44px;
+    padding: 4px 6px;
+    justify-content: center;
+  }
+  .weapon-slot .wk { display: none; }
+  .weapon-slot .w-name { display: block; font-size: 9.5px; line-height: 1; }
+
+  /* Prevent iOS Safari input auto-zoom */
+  .seed-pill input,
+  .char-input { font-size: 16px; }
+
+  /* Landing footer flows cleanly beneath controls */
+  .landing-foot {
+    position: static;
+    margin-top: 16px;
+  }
+  .wordmark { width: min(360px, 84vw); }
+  .top-menu-btn {
+    top: calc(12px + env(safe-area-inset-top));
+    right: calc(12px + env(safe-area-inset-right));
+  }
+  .menu-popover {
+    top: calc(60px + env(safe-area-inset-top));
+    right: calc(12px + env(safe-area-inset-right));
+  }
+
+  /* Photo & Map responsive chrome */
+  .mode-header {
+    top: calc(12px + env(safe-area-inset-top));
+    left: calc(12px + env(safe-area-inset-left));
+    max-width: calc(100vw - 178px);
+  }
+  .mode-header h2 { font-size: 24px; }
+  .mode-header .sub {
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mode-top-right {
+    top: calc(12px + env(safe-area-inset-top));
+    right: calc(12px + env(safe-area-inset-right));
+    gap: 6px;
+  }
+  .mode-top-right .glass-icon-btn,
+  .mode-top-right .btn-lime {
+    height: 36px;
+    padding: 0 11px;
+    font-size: 11px;
+  }
+  .mode-side-controls {
+    right: calc(12px + env(safe-area-inset-right));
+    gap: 7px;
+  }
+  .round-btn {
+    width: 42px;
+    height: 42px;
+  }
+  .preset-strip {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 4px;
+  }
+  .preset-strip::-webkit-scrollbar { display: none; }
+  .preset-btn {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+  .mode-bottom-left {
+    left: calc(12px + env(safe-area-inset-left));
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    max-width: 56vw;
+  }
+  .mode-bottom-left .big { font-size: 12px; }
+  .mode-bottom-left .lime { font-size: 10px; }
+  .mode-bottom-right {
+    right: calc(12px + env(safe-area-inset-right));
+    bottom: calc(62px + env(safe-area-inset-bottom));
+  }
+  .mode-bottom-right .glass-icon-btn {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 11px;
+  }
+
+  /* Modals fit mobile cleanly */
+  .modal-backdrop { padding: 14px; }
+  .modal-card {
+    padding: 20px 16px 18px;
+    max-height: 86dvh;
+    touch-action: pan-y;
+  }
+  .modal-close {
+    width: 42px;
+    height: 42px;
+  }
+  .modal-head h3 { font-size: 22px; }
+}
+
+body.touch-mode .weapon-dock {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  padding: 4px;
+  gap: 4px;
+}
+body.touch-mode .weapon-slot {
+  flex-direction: column;
+  gap: 2px;
+  min-width: 50px;
+  height: 44px;
+  padding: 4px 6px;
+  justify-content: center;
+}
+body.touch-mode .weapon-slot .wk { display: none; }
+body.touch-mode .weapon-slot .w-name { display: block; font-size: 9.5px; line-height: 1; }
+
+/* Compact top-right icon buttons on narrow phones so zero collision with telemetry pill */
+@media (max-width: 680px) {
+  .race-buttons {
+    top: calc(10px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    gap: 5px;
+    max-width: 176px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .race-buttons .glass-icon-btn {
+    height: 38px;
+    min-width: 38px;
+    padding: 0 8px;
+  }
+  .race-buttons .glass-icon-btn:not(#hud-chars-btn) .btn-lbl { display: none; }
+  #hud-chars-btn {
+    order: 10;
+    height: 30px;
+    padding: 0 10px;
+    font-size: 10.5px;
+  }
+}
+
+@media (max-width: 420px) {
+  .char-row { flex-wrap: wrap; }
+  .char-input { width: 100%; max-width: 100%; }
+}
+
+@media (max-height: 680px) {
+  .landing-foot {
+    position: static;
+    margin-top: 14px;
+  }
+}
+
+/* Mobile landscape ergonomic layout */
+@media (max-height: 500px) {
+  .touch-joy {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    width: 96px;
+    height: 96px;
+  }
+  .touch-joy-knob { width: 40px; height: 40px; }
+  .touch-pads {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    width: 126px;
+    height: 126px;
+  }
+  .touch-smash { width: 66px; height: 66px; }
+  .touch-throw { width: 48px; height: 48px; right: 74px; bottom: 4px; }
+  .touch-fury { width: 48px; height: 48px; right: 4px; bottom: 74px; }
+  .weapon-dock,
+  body.touch-mode .weapon-dock {
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    padding: 3px;
+  }
+  .weapon-slot,
+  body.touch-mode .weapon-slot {
+    height: 38px;
+    min-width: 46px;
+    padding: 3px 5px;
+  }
+  .mode-header h2 { font-size: 22px; }
+  .mode-bottom-left { bottom: calc(56px + env(safe-area-inset-bottom)); }
+  .mode-bottom-right { bottom: calc(56px + env(safe-area-inset-bottom)); }
+}
 
 /* Toast */
 #toast {
   position: fixed;
-  top: 66px;
+  top: calc(66px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%) translateY(-10px);
   z-index: 40;
+  max-width: calc(100vw - 24px);
+  text-align: center;
   background: var(--ink);
   color: var(--lime);
   font-family: 'IBM Plex Mono', monospace;
