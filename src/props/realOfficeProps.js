@@ -38,6 +38,13 @@ function getOfficeAssets(seedText) {
     clearCupMat: new THREE.MeshStandardMaterial({ color: '#e6f0f2', roughness: 0.12, transparent: true, opacity: 0.45 }),
     frostedMat: new THREE.MeshStandardMaterial({ color: '#e4e8e7', roughness: 0.56, transparent: true, opacity: 0.78, side: THREE.DoubleSide }),
     screens,
+    screenMats: screens.map((tex) => new THREE.MeshStandardMaterial({
+      map: tex,
+      emissiveMap: tex,
+      emissive: new THREE.Color('#ffffff'),
+      emissiveIntensity: 0.54,
+      roughness: 0.18,
+    })),
     getCrackedScreen(idx) {
       const i = idx % 5;
       if (!screensCracked[i]) screensCracked[i] = createRealMonitorTexture(i, seedText, true);
@@ -211,6 +218,7 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
       });
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.0), scrMat);
       scr.position.z = 0.036;
+      scr.userData.noMerge = true;
       // Subtle hanging HDMI/power cable loop underneath (Frames 4, 5, 6)
       const cord = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.012, 6, 16, Math.PI), a.blackMatteMat);
       cord.position.set(0, -0.52, -0.01);
@@ -273,16 +281,11 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
       const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.5, 0.035), a.whiteDeskMat);
       bezel.position.set(0, 0.44, -0.02);
       bezel.rotation.x = -0.14;
-      const scrMat = new THREE.MeshStandardMaterial({
-        map: a.screens[2],
-        emissiveMap: a.screens[2],
-        emissive: new THREE.Color('#ffffff'),
-        emissiveIntensity: 0.5,
-        roughness: 0.16,
-      });
+      let scrMat = a.screenMats[2];
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.42), scrMat);
       scr.position.set(0, 0.44, 0.002);
       scr.rotation.x = -0.14;
+      scr.userData.noMerge = true;
       // Spilled curling white thermal receipt ribbons in front of kiosk
       for (let i = 0; i < 3; i++) {
         const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.28), a.receiptMat);
@@ -292,12 +295,16 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
         g.add(paper);
       }
       g.add(base, slot, bezel, scr);
+      let kioskCracked = false;
       onCrackScreen = () => {
+        if (kioskCracked) return;
+        kioskCracked = true;
         const ct = a.getCrackedScreen(2);
+        scrMat = scrMat.clone();
         scrMat.map = ct;
         scrMat.emissiveMap = ct;
         scrMat.emissiveIntensity = 0.2;
-        scrMat.needsUpdate = true;
+        scr.material = scrMat;
       };
       return { handled: true, onCrackScreen };
     }
@@ -317,14 +324,7 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.21, 0.022), a.whiteDeskMat);
       body.position.set(0, 0.25, 0.02);
       body.rotation.x = -0.22;
-      const scrMat = new THREE.MeshStandardMaterial({
-        map: a.screens[2],
-        emissiveMap: a.screens[2],
-        emissive: new THREE.Color('#ffffff'),
-        emissiveIntensity: 0.45,
-        roughness: 0.18,
-      });
-      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.17), scrMat);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.17), a.screenMats[2]);
       scr.position.set(0, 0.25, 0.034);
       scr.rotation.x = -0.22;
       // Handheld barcode scanner
@@ -347,13 +347,7 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
       meta.halfExtents.set(0.38, 0.27, 0.15);
 
       const scrIdx = variant % 5;
-      const scrMat = new THREE.MeshStandardMaterial({
-        map: a.screens[scrIdx],
-        emissiveMap: a.screens[scrIdx],
-        emissive: new THREE.Color('#ffffff'),
-        emissiveIntensity: 0.56,
-        roughness: 0.18,
-      });
+      let scrMat = a.screenMats[scrIdx];
       // V-shaped gaming/Acer stand
       const footL = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.018, 0.22), a.blackMatteMat);
       footL.position.set(-0.1, 0.009, 0);
@@ -367,14 +361,19 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
       chassis.position.set(0, 0.33, 0.01);
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.34), scrMat);
       scr.position.set(0, 0.33, 0.03);
+      scr.userData.noMerge = true;
       g.add(footL, footR, neck, chassis, scr);
       addCrack(0.56, 0.3, 0, 0.33, 0.036, 0);
+      let monCracked = false;
       onCrackScreen = () => {
+        if (monCracked) return;
+        monCracked = true;
         const ct = a.getCrackedScreen(scrIdx);
+        scrMat = scrMat.clone();
         scrMat.map = ct;
         scrMat.emissiveMap = ct;
         scrMat.emissiveIntensity = 0.2;
-        scrMat.needsUpdate = true;
+        scr.material = scrMat;
       };
       return { handled: true, onCrackScreen };
     }
@@ -398,14 +397,7 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
       const lid = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.23, 0.012), a.aluMat);
       lid.position.set(0, 0.118, -0.145);
       lid.rotation.x = -0.24;
-      const scrMat = new THREE.MeshStandardMaterial({
-        map: a.screens[(variant + 1) % 5],
-        emissiveMap: a.screens[(variant + 1) % 5],
-        emissive: new THREE.Color('#ffffff'),
-        emissiveIntensity: 0.48,
-        roughness: 0.14,
-      });
-      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.2), scrMat);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.2), a.screenMats[(variant + 1) % 5]);
       scr.position.set(0, 0.118, -0.136);
       scr.rotation.x = -0.24;
       g.add(deck, keys, trackpad, lid, scr);

@@ -930,8 +930,8 @@ window.addEventListener('pointermove', (e) => {
       touchLook.lastX = e.clientX;
       touchLook.lastY = e.clientY;
       touchLook.moved += Math.hypot(dx, dy);
-      state.yaw -= dx * 0.0056;
-      state.pitch = Math.max(-0.82, Math.min(0.72, state.pitch - dy * 0.0044));
+      state.yaw -= dx * 0.0072;
+      state.pitch = Math.max(-0.82, Math.min(0.72, state.pitch - dy * 0.0052));
     }
     return;
   }
@@ -947,8 +947,8 @@ window.addEventListener('pointermove', (e) => {
       const dy = e.clientY - orbit.lastY;
       orbit.lastX = e.clientX;
       orbit.lastY = e.clientY;
-      state.yaw -= dx * 0.005;
-      state.pitch = Math.max(-0.8, Math.min(0.7, state.pitch - dy * 0.004));
+      state.yaw -= dx * 0.0062;
+      state.pitch = Math.max(-0.8, Math.min(0.7, state.pitch - dy * 0.0048));
     }
   }
 });
@@ -1309,11 +1309,11 @@ function loop(now) {
   }
   prevScreen = state.screen;
 
-  // Adaptive auto-quality: if playing sustains <40 FPS for 1.6s, step down DPR/shadows
+  // Adaptive auto-quality: if playing sustains <40 FPS for 0.85s, step down DPR/shadows promptly
   if (state.screen === 'playing' && state.graphics === 'auto') {
     if (rawDt > 0.025) {
       slowFrameAccum += rawDt;
-      if (slowFrameAccum > 1.6) {
+      if (slowFrameAccum > 0.85) {
         slowFrameAccum = 0;
         if (env.stepDownAutoQuality()) {
           destruction.setQualityScale(0.55);
@@ -1358,7 +1358,7 @@ function loop(now) {
     }
 
     // Turn camera with Left/Right arrow keys or gentle horizontal mouse-edge steering (desktop only)
-    const turnSpeed = 2.0;
+    const turnSpeed = 2.55;
     if (keys.has('arrowleft')) state.yaw += turnSpeed * dt;
     if (keys.has('arrowright')) state.yaw -= turnSpeed * dt;
 
@@ -1387,9 +1387,9 @@ function loop(now) {
 
     let speed = 0;
     if (usingKeyMove) {
-      speed = (keys.has('shift') ? 6.6 : 4.2) * (state.furyActive ? 1.25 : 1.0);
+      speed = (keys.has('shift') ? 8.8 : 6.0) * (state.furyActive ? 1.25 : 1.0);
     } else if (joyMag > 0) {
-      speed = (joyMag > 0.85 ? 5.6 : 4.6) * joyMag * (state.furyActive ? 1.25 : 1.0);
+      speed = (joyMag > 0.85 ? 8.4 : 6.4) * joyMag * (state.furyActive ? 1.25 : 1.0);
     }
 
     let moveMag = 0;
