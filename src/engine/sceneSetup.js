@@ -9,14 +9,13 @@ import {
 import { createRealOfficeArchitecture } from './realOfficeEnv.js';
 import { mergeGroupMeshes } from '../utils/meshOptimize.js';
 
-export const ROOM_W = 14;
-export const ROOM_D = 12;
-export const ROOM_H = 5.2;
+import { ROOM_W, ROOM_D, ROOM_H } from '../rooms/dimensions.js';
+export { ROOM_W, ROOM_D, ROOM_H };
 
-export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
+export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuality = 'auto', initialNight = false) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: initialQuality !== 'low',
     powerPreference: 'high-performance',
     preserveDrawingBuffer: false, // Photo Mode renders synchronously right before toDataURL
   });
@@ -35,9 +34,8 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
   camera.position.set(0, 1.66, 4.4);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envDay = buildProceduralEnvMap(pmrem, false);
+  let envDay = null;
   let envNight = null;
-  scene.environment = envDay;
 
   // Lights
   const hemi = new THREE.HemisphereLight('#f2faf6', '#2c403c', 1.15);
@@ -86,6 +84,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
   let nextImpactLight = 0;
 
   function spawnImpactLight(pos, color = '#d2ff47', intensity = 7, duration = 0.14) {
+    if (graphicsMode === 'low' || autoStep >= 2) return;
     const slot = impactLights[nextImpactLight % impactLights.length];
     nextImpactLight++;
     slot.light.color.set(color);
@@ -104,7 +103,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
   scene.add(ceilingGroup);
 
   const realOffice = createRealOfficeArchitecture(scene);
-  let archMode = 'bay'; // 'bay' | 'real_office'
+  let archMode = null; // Defer environment maps until the chosen room is visible.
   let ceilingVisible = true;
 
   const floorTexDay = createFloorTextures(false);
@@ -377,13 +376,12 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
   const dustPoints = new THREE.Points(dustGeo, dustMat);
   scene.add(dustPoints);
 
-  let isNightMode = false;
-  let graphicsMode = 'auto';
+  let isNightMode = initialNight;
+  let graphicsMode = initialQuality;
   let envOfficeDay = null;
   let envOfficeNight = null;
 
   function ensureNightAssets() {
-    if (!envNight) envNight = buildProceduralEnvMap(pmrem, true);
     if (!floorTexNight) floorTexNight = createFloorTextures(true);
     if (!wallTexNight) wallTexNight = createWallTexture(currentSeedLabel, true);
     if (!skyNightTex) skyNightTex = createSkylineWindowTexture(true);
@@ -399,18 +397,28 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
 
   function setNightMode(enabled) {
     isNightMode = Boolean(enabled);
+    if (!archMode) return;
     realOffice.setNightMode(isNightMode);
+    const low = graphicsMode === 'low';
+    if (low) scene.environment = null;
+    else if (archMode === 'real_office') {
+      scene.environment = isNightMode
+        ? (envOfficeNight ??= buildOfficeEnvMap(pmrem, true))
+        : (envOfficeDay ??= buildOfficeEnvMap(pmrem, false));
+    } else {
+      scene.environment = isNightMode
+        ? (envNight ??= buildProceduralEnvMap(pmrem, true))
+        : (envDay ??= buildProceduralEnvMap(pmrem, false));
+    }
 
     if (archMode === 'real_office') {
       if (isNightMode) {
-        if (!envOfficeNight) envOfficeNight = buildOfficeEnvMap(pmrem, true);
         scene.background.set('#0a1522');
         scene.fog.color.set('#0e1722');
         scene.fog.density = 0.008;
-        scene.environment = envOfficeNight;
         hemi.color.set('#a8c4e0');
         hemi.groundColor.set('#22272c');
-        hemi.intensity = 0.72;
+        hemi.intensity = 0.72 + (low ? 0.65 : 0);
         sun.color.set('#b8d2ff');
         sun.intensity = 0.65;
         sun.position.set(8, 8, -7);
@@ -427,14 +435,12 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
         dustPoints.visible = false;
         renderer.toneMappingExposure = 1.12;
       } else {
-        if (!envOfficeDay) envOfficeDay = buildOfficeEnvMap(pmrem, false);
         scene.background.set('#dfe7ec');
         scene.fog.color.set('#e8ecef');
         scene.fog.density = 0.004;
-        scene.environment = envOfficeDay;
         hemi.color.set('#f7f8fa');
         hemi.groundColor.set('#4c5054');
-        hemi.intensity = 1.25;
+        hemi.intensity = 1.25 + (low ? 0.65 : 0);
         sun.color.set('#fff9ef');
         sun.intensity = 1.95;
         sun.position.set(9.5, 9.5, -6.5);
@@ -457,10 +463,9 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
       scene.background.set('#061318');
       scene.fog.color.set('#081a21');
       scene.fog.density = 0.022;
-      scene.environment = envNight;
       hemi.color.set('#5c96aa');
       hemi.groundColor.set('#142a30');
-      hemi.intensity = 0.82;
+      hemi.intensity = 0.82 + (low ? 0.65 : 0);
       sun.color.set('#7dc3ff');
       sun.intensity = 0.68;
       rim.color.set('#2cf2ff');
@@ -495,10 +500,9 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
       scene.background.set('#c6d8d2');
       scene.fog.color.set('#c6d8d2');
       scene.fog.density = 0.015;
-      scene.environment = envDay;
       hemi.color.set('#f2faf6');
       hemi.groundColor.set('#2c403c');
-      hemi.intensity = 1.18;
+      hemi.intensity = 1.18 + (low ? 0.65 : 0);
       sun.color.set('#fff6e8');
       sun.intensity = 2.25;
       rim.color.set('#7cebd0');
@@ -561,12 +565,18 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
 
   let autoStep = 0;
 
+  function lowPixelRatio() {
+    // Limit 3D fill rate independently of the full-resolution HUD and controls.
+    return Math.min(0.9, Math.sqrt(390000 / (window.innerWidth * window.innerHeight)));
+  }
+
   function applyGraphicsQuality(mode) {
+    const previous = graphicsMode;
     graphicsMode = mode || 'auto';
     autoStep = 0;
     const dpr = window.devicePixelRatio || 1;
     if (graphicsMode === 'low') {
-      renderer.setPixelRatio(1);
+      renderer.setPixelRatio(lowPixelRatio());
       renderer.shadowMap.enabled = false;
       dustPoints.visible = false;
     } else if (graphicsMode === 'high') {
@@ -586,6 +596,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
       dustPoints.visible = archMode !== 'real_office';
     }
+    if ((previous === 'low') !== (graphicsMode === 'low')) setNightMode(isNightMode);
   }
 
   function stepDownAutoQuality() {
@@ -601,10 +612,16 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
       renderer.shadowMap.enabled = false;
       return true;
     }
+    if (autoStep === 2) {
+      autoStep = 3;
+      renderer.setPixelRatio(lowPixelRatio());
+      return true;
+    }
     return false;
   }
 
   function resize() {
+    if (graphicsMode === 'low' || autoStep === 3) renderer.setPixelRatio(lowPixelRatio());
     const w = window.innerWidth;
     const h = window.innerHeight;
     camera.aspect = w / h;
@@ -631,8 +648,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO') {
     }
   }
 
-  setNightMode(false);
-  applyGraphicsQuality('auto');
+  applyGraphicsQuality(initialQuality);
 
   return {
     renderer,

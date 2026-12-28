@@ -1,6 +1,8 @@
 export function createHudCanvas(canvas) {
   const ctx = canvas.getContext('2d');
   const floatingTexts = [];
+  let marker = 0;
+  let knockout = false;
   let flashAlpha = 0;
   let flashColor = '#d2ff47';
   let wasCleared = false;
@@ -172,7 +174,7 @@ export function createHudCanvas(canvas) {
       const tw = Math.min(maxTw, ctx.measureText(label).width + (isCompact ? 24 : 32));
       const bh = isCompact ? 28 : 34;
       const bx = (w - tw) / 2;
-      const by = isCompact ? tlY + tlH + 8 : 18;
+      const by = isCompact ? tlY + tlH + (state.online && w < 650 ? 81 : 8) : 18;
       drawRoundedRect(bx, by, tw, bh, bh / 2);
       ctx.fillStyle = state.furyActive || state.fury >= 100 ? '#d2ff47' : 'rgba(243, 57, 25, 0.94)';
       ctx.fill();
@@ -183,17 +185,64 @@ export function createHudCanvas(canvas) {
       ctx.restore();
     }
 
+    if (state.turnHint) {
+      const { right, name, color } = state.turnHint;
+      ctx.save();
+      ctx.font = '600 12px "Instrument Sans", sans-serif';
+      const width = Math.min(isCompact ? 93 : 145, 36 + ctx.measureText(name).width);
+      const x = right ? w - width - 10 : 10;
+      const y = Math.round(h * 0.47);
+      drawRoundedRect(x, y - 14, width, 28, 10);
+      ctx.fillStyle = 'rgba(1, 38, 36, .84)';
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(name, x + width / 2 + (right ? -6 : 6), y, width - 30);
+      ctx.translate(right ? x + width - 10 : x + 10, y);
+      ctx.scale(right ? 1 : -1, 1);
+      ctx.beginPath();
+      ctx.moveTo(-4, -5);
+      ctx.lineTo(1, 0);
+      ctx.lineTo(-4, 5);
+      ctx.strokeStyle = color;
+      ctx.lineJoin = ctx.lineCap = 'round';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Center dynamic reticle & charge ring
     const rx = state.aimX;
     const ry = state.aimY;
     ctx.save();
-    const baseR = state.targetProp ? 16 : 11;
+    const aimed = state.rival || state.targetProp;
+    const baseR = aimed ? 16 : 11;
     const ringR = baseR - state.charge * 5;
-    ctx.strokeStyle = state.charge >= 0.62 ? '#d2ff47' : state.targetProp ? '#f33919' : 'rgba(252,252,249,0.78)';
-    ctx.lineWidth = state.targetProp ? 2.4 : 1.7;
+    ctx.strokeStyle = state.charge >= 0.62 ? '#d2ff47' : state.rival ? '#ff5938' : state.targetProp ? '#f33919' : 'rgba(252,252,249,0.78)';
+    ctx.lineWidth = aimed ? 2.4 : 1.7;
     ctx.beginPath();
     ctx.arc(rx, ry, Math.max(6, ringR), 0, Math.PI * 2);
     ctx.stroke();
+
+    if (marker > 0) {
+      marker = Math.max(0, marker - dt);
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.strokeStyle = knockout ? '#d2ff47' : '#fff';
+      ctx.shadowColor = '#092922';
+      ctx.shadowBlur = 3;
+      ctx.lineWidth = knockout ? 4 : 2.5;
+      ctx.globalAlpha = Math.min(1, marker * 9);
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(7, 7);
+        ctx.lineTo(16, 16);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Charge arc progress
     if (state.charge > 0.03) {
@@ -211,9 +260,10 @@ export function createHudCanvas(canvas) {
     ctx.fill();
 
     // Target prop mono label (clamped so it never clips off portrait screen edges)
-    if (state.targetProp && !state.holdingProp) {
-      const pName = (state.lang === 'en' ? state.targetProp.nameEn : state.targetProp.nameEs).toUpperCase();
-      const tag = `${pName} · $${state.targetProp.value}`;
+    if (state.rival || (state.targetProp && !state.holdingProp)) {
+      const tag = state.rival
+        ? state.rival.name + ' · ' + state.rival.status
+        : (state.lang === 'en' ? state.targetProp.nameEn : state.targetProp.nameEs).toUpperCase() + ' · $' + state.targetProp.value;
       ctx.font = '600 11px "IBM Plex Mono", monospace';
       const tw = Math.min(w - 20, ctx.measureText(tag).width + 18);
       const lx = Math.max(10 + tw / 2, Math.min(w - 10 - tw / 2, rx));
@@ -299,5 +349,7 @@ export function createHudCanvas(canvas) {
     }
   }
 
-  return { resize, addFloatingText, triggerFlash, render };
+  function confirmHit(ko) { marker = ko ? 0.42 : 0.23; knockout = ko; }
+  function reset() { marker = flashAlpha = 0; floatingTexts.length = 0; }
+  return { resize, addFloatingText, triggerFlash, confirmHit, reset, render };
 }

@@ -315,7 +315,7 @@ export function createDebrisSystem(scene) {
           sz: 0.65 + Math.random() * 1.1,
         });
       } else {
-        const col = i % 4 === 0 ? '#d2ff47' : i % 4 === 1 ? '#f33919' : i % 4 === 2 ? '#2cf2ff' : '#253130';
+        const col = opts.color && i % 3 ? opts.color : i % 4 === 0 ? '#d2ff47' : i % 4 === 1 ? '#f33919' : i % 4 === 2 ? '#2cf2ff' : '#253130';
         pools.tech.spawn(spawnPos, tmpVel, col, {
           sx: 0.7 + Math.random() * 1.1,
           sy: 0.6 + Math.random() * 0.8,

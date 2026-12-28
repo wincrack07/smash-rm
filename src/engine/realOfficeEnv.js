@@ -4,7 +4,7 @@ import {
   createConcreteCeilingTexture,
   createPanamaSkylineTexture,
 } from './realOfficeTextures.js';
-import { ROOM_W, ROOM_D } from './sceneSetup.js';
+import { ROOM_W, ROOM_D } from '../rooms/dimensions.js';
 import { mergeGroupMeshes } from '../utils/meshOptimize.js';
 
 export const OFFICE_H = 3.88;

@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <title>SMASH.RM — Destroza tu estrés en 3D</title>
-  <meta name="description" content="Juego 3D tipo smashroom con estética editorial, iluminación día/noche neón, reacciones en cadena, modo foto y mapa del cuarto." />
+  <meta name="description" content="Rompe objetos en 3D solo o con tus amigos. Crea una sala, comparte el código y juega en tiempo real con hasta seis personas." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23092922'/%3E%3Crect x='7' y='8' width='9' height='9' fill='%23f33919' transform='rotate(-12 11 12)'/%3E%3Crect x='17' y='14' width='8' height='8' fill='%23d2ff47' transform='rotate(14 21 18)'/%3E%3C/svg%3E" />
   <style>/*__INLINE_CSS__*/</style>
 </head>
@@ -43,9 +43,9 @@
 
       <form id="seed-form" class="seed-pill" autocomplete="off">
         <span class="seed-prefix">#</span>
-        <input id="seed-input" type="text" maxlength="20" placeholder="Motivo de estrés o código (ej. LUNES)" />
+        <input id="seed-input" type="text" maxlength="20" placeholder="Motivo de estrés (ej. LUNES)" />
         <button id="enter-btn" type="submit" class="btn-primary">
-          <span id="enter-label">Entrar</span>
+          <span id="enter-label">Jugar solo</span>
           <span class="arrow">→</span>
         </button>
       </form>
@@ -55,15 +55,83 @@
         <div id="preset-desc" class="preset-desc"></div>
         <div class="chip-row">
           <div id="mode-chips" class="chip-row"></div>
-          <button id="landing-chars-btn" type="button" class="chip chars-chip">Personajes (5)</button>
+          <button id="landing-chars-btn" type="button" class="chip chars-chip">Colegas (5)</button>
         </div>
       </div>
 
-      <button id="demo-btn" type="button" class="demo-link">Entrar a Boring Dev Office</button>
+      <section class="online-actions" aria-labelledby="mp-label">
+        <h2 id="mp-label" data-mp="multiplayer">Multijugador</h2>
+        <div>
+          <button id="create-room" type="button" class="btn-lime">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7.5" r="3.5"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M19 7v6m-3-3h6"/></svg>
+            <span data-mp="create">Crear sala</span>
+          </button>
+          <button id="join-room" type="button" class="btn-outline">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-9M3 12h12m-5-5 5 5-5 5"/></svg>
+            <span data-mp="joinCode">Unirme con código</span>
+          </button>
+        </div>
+      </section>
     </div>
 
     <div class="landing-foot">SMASH.RM · 3D WEBGL2 DEMOLITION LAB</div>
   </section>
+
+  <dialog id="room-dialog" aria-labelledby="room-title">
+    <div class="room-inner">
+      <div class="modal-head">
+        <h3 id="room-title"></h3>
+        <button id="room-close" class="modal-close" type="button" aria-label="Cerrar">×</button>
+      </div>
+      <form id="room-form" autocomplete="off">
+        <div id="room-rules" class="rule-switch">
+          <button type="button" id="rule-duel" data-mp="duel" aria-pressed="true">Duelo</button>
+          <button type="button" id="rule-coop" data-mp="coop" aria-pressed="false">Cooperativo</button>
+        </div>
+        <p class="room-context" id="room-config"></p>
+        <p id="rule-detail" class="room-note"></p>
+        <label for="player-name" data-mp="nickname">Tu apodo</label>
+        <input id="player-name" maxlength="16" placeholder="Jugador" autocomplete="nickname" />
+        <div id="room-code-field">
+          <label for="room-code-input" data-mp="code">Código de sala</label>
+          <input id="room-code-input" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="64" placeholder="ABC234" />
+        </div>
+        <fieldset class="operator-field">
+          <legend data-mp="choose">Elige tu personaje</legend>
+          <div class="operator-picker" id="operator-picker"></div>
+        </fieldset>
+        <p id="room-error" role="alert" hidden></p>
+        <button type="submit" class="btn-primary" id="room-submit"></button>
+      </form>
+      <div id="room-lobby" hidden>
+        <div class="room-ticket">
+          <span data-mp="code">Código de sala</span>
+          <button type="button" data-copy="code" id="room-code"></button>
+          <div class="ticket-actions">
+            <button type="button" data-copy="code" data-mp="copy">Copiar código</button>
+            <button type="button" data-copy="link" data-mp="link">Copiar enlace</button>
+          </div>
+        </div>
+        <p class="room-context" id="lobby-config"></p>
+        <p class="room-note" id="lobby-rules"></p>
+        <div class="roster-title"><span data-mp="players">Jugadores</span><span id="lobby-count"></span></div>
+        <ul class="roster" id="lobby-players" aria-live="polite"></ul>
+        <details id="change-operator">
+          <summary data-mp="change">Cambiar personaje</summary>
+          <div class="operator-picker" id="lobby-picker"></div>
+        </details>
+        <p class="room-note" id="lobby-note"></p>
+        <div class="modal-actions">
+          <button class="btn-outline" id="lobby-leave" type="button" data-mp="leave">Salir de la sala</button>
+          <button class="btn-primary" id="lobby-start" type="button" data-mp="start">Iniciar partida</button>
+        </div>
+      </div>
+      <p id="room-status" role="status" hidden></p>
+    </div>
+  </dialog>
+
+  <div id="countdown" aria-live="assertive" hidden></div>
+  <div id="reconnect" role="status" hidden></div>
 
   <!-- Active Gameplay DOM Overlay -->
   <div id="game-ui">
@@ -89,6 +157,23 @@
       </button>
     </div>
 
+    <button id="room-hud" type="button" hidden>
+      <span class="room-hud-top"><i></i><strong id="hud-room-code"></strong><span id="hud-room-count"></span></span>
+      <span id="vitals" hidden>
+        <span id="my-operator"></span>
+        <span class="life-status">
+          <span class="life-line"><strong id="life-label"></strong><span id="ko-count"></span></span>
+          <span class="life-track"><i id="life-fill"></i></span>
+        </span>
+      </span>
+      <span id="live-scores"></span>
+    </button>
+    <div id="ko-feed" role="status" hidden></div>
+    <div id="ko-overlay" hidden>
+      <strong>K.O.</strong>
+      <span id="ko-caption"></span>
+      <span id="ko-timer"></span>
+    </div>
     <div id="weapon-dock" class="weapon-dock"></div>
     <div id="hint-bar" class="hint-bar">WASD · Clic golpea · Der. lanza · F foto · M mapa · N noche</div>
   </div>
@@ -233,6 +318,15 @@
         <h3 id="pause-title">En pausa</h3>
         <button id="pause-settings-btn" class="modal-close" title="Ajustes">⚙</button>
       </div>
+      <div id="pause-room" hidden>
+        <div class="room-toolbar">
+          <button data-copy="code" type="button" id="pause-room-code"></button>
+          <span id="room-ping" hidden></span>
+          <button data-copy="link" type="button" data-mp="link"></button>
+        </div>
+        <ul class="roster" id="pause-players"></ul>
+        <p class="room-note" data-mp="stillLive"></p>
+      </div>
       <div class="modal-actions">
         <button id="pause-resume-btn" class="btn-primary">Reanudar</button>
         <button id="pause-restart-btn" class="btn-outline">Reiniciar</button>
@@ -241,6 +335,7 @@
         <button id="pause-chars-btn" type="button">Nombres (C)</button>
         <button id="pause-crate-btn" type="button">Soltar caja (G)</button>
         <button id="pause-cam-btn" type="button">Cámara: 1ª Persona</button>
+        <button id="room-end" type="button" data-mp="finish" hidden></button>
         <button id="pause-leave-btn" type="button">Salir al inicio</button>
       </div>
     </div>
@@ -270,15 +365,18 @@
         <span id="invoice-record-badge" class="record-badge" style="display:none">¡NUEVO RÉCORD!</span>
       </div>
       <div class="invoice-total">
-        <span class="lbl">Total destruido</span>
+        <span class="lbl" id="inv-total-label">Total destruido</span>
         <span id="inv-total" class="amt">$0</span>
       </div>
+      <div id="duel-winner" hidden></div>
+      <ul class="roster" id="final-players" hidden></ul>
       <div class="key-row"><span id="inv-lbl-room">Cuarto</span><strong id="inv-room">Boring Dev Office</strong></div>
       <div class="key-row"><span id="inv-lbl-time">Tiempo</span><strong id="inv-time">0:00.000</strong></div>
       <div class="key-row"><span id="inv-lbl-pct">Destrucción</span><strong id="inv-pct">0%</strong></div>
       <div class="key-row"><span id="inv-lbl-combo">Mejor racha</span><strong id="inv-combo">×0</strong></div>
       <div class="key-row"><span id="inv-lbl-shards">Fragmentos</span><strong id="inv-shards">0</strong></div>
       <div class="key-row"><span id="inv-lbl-best">Récord guardado</span><strong id="inv-best">$0</strong></div>
+      <p class="room-note" id="replay-note" data-mp="replayNote" hidden></p>
       <div class="modal-actions">
         <button id="inv-again-btn" class="btn-primary">Destrozar otra vez</button>
         <button id="inv-home-btn" class="btn-outline">Otro cuarto</button>

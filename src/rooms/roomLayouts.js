@@ -1,16 +1,16 @@
-import { createProp } from '../props/propFactory.js';
+import { createBody } from '../props/propSpecs.js';
 import { createRng, rngRange, rngPick } from '../utils/prng.js';
-import { ROOM_W, ROOM_D } from '../engine/sceneSetup.js';
+import { ROOM_W, ROOM_D } from './dimensions.js';
 
 export function buildRoomLayout(presetId = 'office', seedText = 'DEMO') {
   const rng = createRng(`${presetId}::${seedText}`);
   const props = [];
 
   const place = (type, x, y, z, ry = 0, opts = {}) => {
-    const p = createProp(type, { seedText, ...opts });
-    p.mesh.position.set(x, y, z);
-    p.mesh.rotation.y = ry;
-    p.spawnPos.set(x, y, z);
+    const p = createBody(type, { seedText, ...opts });
+    p.position.set(x, y, z);
+    p.rotation.y = ry;
+    p.id = props.length + 1;
     if (y > 0.05 && !p.hanging && !p.wallMounted) {
       p.grounded = false;
     }
@@ -172,9 +172,10 @@ export function buildRoomLayout(presetId = 'office', seedText = 'DEMO') {
     // Flanking crates, glass walls, stools & CO2 tanks
     place('glass_wall', -4.2, 0, -0.5, Math.PI / 2 - 0.15);
     place('glass_wall', 4.2, 0, -0.5, -Math.PI / 2 + 0.15);
-    place('wine_crate_rack', -2.2, 0, -0.8, 0.2);
+    const bottomRack = place('wine_crate_rack', -2.2, 0, -0.8, 0.2);
     place('wine_crate_rack', 2.2, 0, -0.8, -0.2);
-    place('wine_crate_rack', -2.2, 0.36, -0.8, 0.4);
+    bottomRack.supportTopY = 0.36;
+    attachSupport(place('wine_crate_rack', -2.2, bottomRack.supportTopY, -0.8, 0.4), bottomRack);
     place('pressurized_canister', -0.95, 0, -2.5, 0);
     place('pressurized_canister', 0.95, 0, -2.5, 0);
     place('bar_stool', -1.2, 0, 0.3, 0, { variant: 0 });
@@ -209,7 +210,7 @@ export function buildRoomLayout(presetId = 'office', seedText = 'DEMO') {
     place('pressurized_canister', -1.45, 0, -2.2, 0);
     place('bar_stool', -1.4, 0, 0.5, 0, { variant: 0 });
     place('bar_stool', 1.4, 0, 0.5, 0, { variant: 1 });
-    place('coffee_mug', 0.85, tbl.supportTopY, -0.75, 0, { variant: 0 });
+    attachSupport(place('coffee_mug', 0.85, tbl.supportTopY, -0.75, 0, { variant: 0 }), tbl);
     place('water_cooler', 4.7, 0, 0.6, -0.7);
   } else {
     // Total Chaos Vault: dense chain-reaction sandbox with 3 canisters
@@ -270,11 +271,11 @@ export function spawnSupplyDrop(seedText, rngSeed = Date.now()) {
   const count = 4;
   for (let i = 0; i < count; i++) {
     const type = rngPick(rng, pool);
-    const prop = createProp(type, { seedText, variant: Math.floor(rng() * 6) });
+    const prop = createBody(type, { seedText, variant: Math.floor(rng() * 6) });
     const x = rngRange(rng, -2.8, 2.8);
     const z = rngRange(rng, -2.4, 0.6);
-    prop.mesh.position.set(x, 3.6 + i * 0.45, z);
-    prop.mesh.rotation.y = rng() * Math.PI * 2;
+    prop.position.set(x, 3.6 + i * 0.45, z);
+    prop.rotation.y = rng() * Math.PI * 2;
     prop.grounded = false;
     prop.vel.set((rng() - 0.5) * 1.1, 0, (rng() - 0.5) * 1.1);
     spawned.push(prop);

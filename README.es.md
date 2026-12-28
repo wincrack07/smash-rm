@@ -8,7 +8,7 @@
 <p align="center">
   <img alt="Motor Three.js WebGL2" src="https://img.shields.io/badge/motor-Three.js%20%C2%B7%20WebGL2-d2ff47?style=flat-square&labelColor=092922">
   <img alt="Un solo HTML sin CDNs" src="https://img.shields.io/badge/bundle-1%20HTML%20%C2%B7%200%20CDNs-fcfcf9?style=flat-square&labelColor=092922">
-  <img alt="4 cuartos y 20 objetos 3D" src="https://img.shields.io/badge/cuartos-4%20cuartos%20%C2%B7%2020%20objetos-f33919?style=flat-square&labelColor=092922">
+  <img alt="5 cuartos y 37 tipos de objetos 3D" src="https://img.shields.io/badge/cuartos-5%20cuartos%20%C2%B7%2037%20objetos-f33919?style=flat-square&labelColor=092922">
   <a href="LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-d2ff47?style=flat-square&labelColor=092922"></a>
 </p>
 
@@ -22,10 +22,21 @@
 
 ```bash
 git clone https://github.com/wincrack07/smash-rm.git
-cd smash-rm && npm install && npm run build
+cd smash-rm && npm ci && npm run build
 ```
 
-Luego abre **`dist/index.html`** directamente en tu navegador (todo el juego, Three.js, texturas procedurales, sintetizador Web Audio y fuentes `@fontsource` vienen empaquetados inline para funcionar offline).
+Abre **`dist/index.html`** para jugar en solitario sin conexión. Para jugar con amigos, entra en [smashroom.dev](https://smashroom.dev/) o usa el servidor local que se describe abajo.
+
+## Jugar en línea
+
+1. Elige el escenario y la duración. Pulsa **Crear sala**, elige **Duelo** o **Cooperativo**, escribe tu apodo y escoge un personaje.
+2. Comparte el enlace o el código de seis caracteres. Pueden entrar hasta seis jugadores en total, incluso con la partida en curso. Quien recibe un código puede usar **Unirme con código**. El enlace abre directamente el selector.
+3. Puedes cambiar de personaje en la sala de espera. Volt, Glitch, Blaze, Luna, Echo y Rivet tienen las mismas habilidades. Pulsa `V` para verte en tercera persona.
+4. El anfitrión inicia la partida. Si sale, otro jugador toma el control de la sala. La partida sigue mientras consultas el mapa, tomas una foto o abres el menú.
+
+En **Duelo** todos empiezan con 100 de vida. Usa las armas, los objetos que lances y las explosiones para conseguir KO. Reapareces a los 2,1 segundos con un escudo de 1,4 segundos que se desactiva al atacar. En Libre gana el primero en conseguir 5 KO. En 60 s y 100 % gana quien tenga más KO al finalizar el tiempo o destruir el cuarto. El valor destruido desempata. En **Cooperativo** se suma la destrucción de todos y los golpes entre jugadores no hacen daño.
+
+![Los seis personajes multijugador](assets/operators.webp)
 
 > La estética editorial, la dualidad Día / Noche Neón, el Modo Foto (`F`) y el Mapa del Cuarto (`M`) toman inspiración directa de [git.gp](https://www.git.gp/) — reinterpretado como un laboratorio de demolición 3D con reacciones en cadena y fragmentos instanciados.
 
@@ -43,7 +54,7 @@ Luego abre **`dist/index.html`** directamente en tu navegador (todo el juego, Th
 <td width="50%"><img src="assets/screen-night.png" alt="SMASH.RM en Modo Noche Neón con tiras LED cyan, skyline nocturno y mazo forjado"></td>
 </tr>
 <tr>
-<td><sub><b>Portada editorial.</b> Papel cálido, wordmark inclinado con mosaico fracturado, campo de código/estrés, 4 cuartos y 3 modos de juego.</sub></td>
+<td><sub><b>Portada editorial.</b> Papel cálido, wordmark inclinado con mosaico fracturado, campo de código/estrés, 5 cuartos y 3 modos de juego.</sub></td>
 <td><sub><b>Modo Noche Neón (<code>N</code>).</b> Piso reflectivo, tiras LED cyan perimetrales, reflejos procedurales PMREM y mazo de demolición completo.</sub></td>
 </tr>
 <tr>
@@ -64,15 +75,15 @@ SMASH.RM es un smashroom 3D autocontenido pensado para respuesta ágil, 60 FPS c
 
 |   |   |
 |---|---|
-| **4 cuartos curados** | *Oficina Corporativa*, *Bar de Cristal*, *Salón Retro & Música* y *Cuarto del Caos* — generados con semilla determinista a partir del texto que escribas (`#LUNES`, `#DEPLOY`). |
-| **20 objetos 3D compuestos** | Modelos multi-parte (no cajas simples): monitores ultrawide y CRT con grietas reales al recibir impacto, torres PC RGB, impresoras que disparan hojas, teclados que sueltan teclas, botellas y jarrones `LatheGeometry`, mamparas de vidrio, arcades, guitarras, dispensador de agua, lámparas colgantes y cilindros CO₂ explosivos. |
+| **5 cuartos** | *Boring Dev Office*, *Oficina Corporativa*, *Bar de Cristal*, *Salón Retro & Música* y *Cuarto del Caos* — generados con semilla determinista a partir del texto que escribas (`#LUNES`, `#DEPLOY`). |
+| **37 tipos de objetos 3D** | Modelos multi-parte (no cajas simples): monitores ultrawide y CRT con grietas reales al recibir impacto, torres PC RGB, impresoras que disparan hojas, teclados que sueltan teclas, botellas y jarrones `LatheGeometry`, mamparas de vidrio, arcades, guitarras, dispensador de agua, lámparas colgantes y cilindros CO₂ explosivos. |
 | **Física en cadena** | Rompe una mesa o estante para derribar todo lo que está encima; golpea los cilindros rojos CO₂ para activar su siseo y desatar una onda expansiva radial. |
 | **Pools de escombros instanciados** | `InstancedMesh` persistentes para vidrio, astillas de madera, cerámica, restos electrónicos, hojas planeando, chispas aditivas, polvo y marcas de impacto/agua en el piso. |
 | **Día y Noche Neón (`N`)** | Cambio inmediato entre tragaluces de día y tiras LED cyan nocturnas con reflejos `PMREMGenerator` y rascacielos iluminados afuera. |
 | **Modo Foto (`F`)** | Congela la explosión, orbita alrededor del operador de casco rojo, salta entre *Acción / Frontal / Detalle / Panorámica* y guarda una captura PNG desde WebGL. |
 | **Mapa del Cuarto (`M`)** | Quita el techo para inspeccionar desde arriba el estado, material y valor de cada objeto restante al pasar el cursor. |
 | **Audio procedural Web Audio** | Sin MP3 externos — foley sintetizado por material (vidrio, cerámica, electrónica, metal, madera, siseo CO₂, explosión) más pulso rítmico reactivo al combo. |
-| **Un solo archivo HTML** | `scripts/build.mjs` empaqueta Three.js, CSS, JS y fuentes `@fontsource` en base64 (`Anton`, `Instrument Sans`, `IBM Plex Mono`) en ~751 KB con **0 URLs externas**. |
+| **Un solo archivo HTML** | `scripts/build.mjs` empaqueta Three.js, CSS, JS y fuentes `@fontsource` en base64 (`Anton`, `Instrument Sans`, `IBM Plex Mono`) en menos de 1 MB con **0 URLs externas**. |
 
 ---
 
@@ -83,7 +94,7 @@ SMASH.RM es un smashroom 3D autocontenido pensado para respuesta ágil, 60 FPS c
 flowchart TB
   subgraph inicio [" "]
     direction LR
-    A([1 · Semilla + Cuarto<br/>layout PRNG · 20 objetos]) --> B([2 · Arma y Mira<br/>1–4 armas · raycast híbrido]) --> C{{3 · Carga o Lanza<br/>anillo lima = crítico · bola der.}}
+    A([1 · Semilla + Cuarto<br/>layout PRNG · 5 cuartos]) --> B([2 · Arma y Mira<br/>1–4 armas · raycast híbrido]) --> C{{3 · Carga o Lanza<br/>anillo lima = crítico · bola der.}}
   end
   subgraph caos [" "]
     direction LR
@@ -110,6 +121,7 @@ flowchart TB
 
 | Cuarto | Ambientación y piezas clave |
 |---|---|
+| **Boring Dev Office** | Puestos de desarrollo, monitores, kiosco de ventas, ventanal panorámico y cinco colegas a los que puedes poner nombre. |
 | **Oficina Corporativa** | Escritorio ejecutivo de vidrio, monitores ultrawide (`HTTP 500` / `-98.4%`), cubículos con mamparas, impresoras, dispensador de agua y cuadros marcados con tu semilla. |
 | **Bar de Cristal** | Pirámide central de botellas sobre mesa templada, tres estantes industriales cargados, jarrones, pilas de platos, cajas de vino y tanques CO₂. |
 | **Salón Retro & Música** | Tres arcades `SMASH GP` encendidos, torre de CRT retro, guitarras acústicas, torres PC RGB, vitrinas y lámparas colgantes. |
@@ -155,12 +167,16 @@ En dispositivos táctiles aparecen botones de cristal translúcido (`GOLPE` / `L
 ```text
 smash-rm/
 ├── assets/                 # Banners SVG claro/oscuro y capturas verificadas
-├── dist/index.html         # Compilación offline lista para jugar (~751 KB)
+├── dist/index.html         # Compilación offline lista para jugar (menos de 1 MB)
 ├── scripts/build.mjs       # Bundler esbuild IIFE + fuentes @fontsource en base64
+├── worker/                 # WebSockets, estado de la sala y combate
+├── tests/                  # Pruebas de física y reglas
 └── src/
+    ├── multiplayer/        # Conexión, avatares, sala de espera y marcador
+    ├── characters/         # Colegas de oficina y personajes jugables
     ├── engine/             # Escena WebGL2, luces Día/Noche PMREM y texturas PBR
-    ├── props/              # 20 arquetipos 3D compuestos y daño visual con grietas
-    ├── rooms/              # Generadores PRNG de los 4 cuartos y cajas sorpresa
+    ├── props/              # 37 arquetipos 3D compuestos y daño visual con grietas
+    ├── rooms/              # Generadores PRNG de los 5 cuartos y cajas sorpresa
     ├── physics/            # Pools InstancedMesh y colapsos/explosiones en cadena
     ├── weapons/            # 4 armas 3D, estela de golpe y rig del operador
     ├── audio/              # Sintetizador foley Web Audio API y música reactiva
@@ -172,8 +188,22 @@ smash-rm/
 ```
 
 ```bash
-npm install
+npm ci
 npm run build   # genera dist/index.html y valida 0 URLs externas
 ```
+
+### Servidor local y pruebas
+
+Usa Node.js 22. Después de compilar, ejecuta `npm run dev` y abre la URL local en dos pestañas. Vuelve a compilar después de editar el cliente. Cada código corresponde a un Durable Object de Cloudflare que resuelve la física, los golpes, el reloj y el marcador. La sala se borra tras 90 segundos vacía.
+
+```bash
+npm test
+# Con el Worker local activo en otra terminal
+npm run test:rooms -- http://127.0.0.1:8787
+npx playwright install --with-deps chromium
+npm run test:browser -- http://127.0.0.1:8787
+```
+
+Tras modificar los modelos, `npm run render:operators` actualiza los retratos antes de compilar. El flujo de GitHub Actions ejecuta las pruebas de reglas, compila y publica la rama `main` mediante el CLI de Cloudflare.
 
 <p align="center"><sub>Licencia MIT · Construido con Three.js, esbuild y @fontsource · Inspirado en <a href="https://www.git.gp/">git.gp</a></sub></p>

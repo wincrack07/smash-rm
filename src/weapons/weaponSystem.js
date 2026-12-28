@@ -1,56 +1,8 @@
 import * as THREE from 'three';
 import { createBatTexture } from '../engine/textures.js';
 
-export const WEAPON_SPECS = {
-  bat: {
-    id: 'bat',
-    reach: 3.15,
-    arcDot: 0.35,
-    damage: 34,
-    chargeMult: 2.15,
-    cooldown: 0.32,
-    hitstop: 0.032,
-    shake: 0.09,
-    glassBonus: 1.15,
-    knockback: 1.1,
-  },
-  sledge: {
-    id: 'sledge',
-    reach: 3.45,
-    arcDot: 0.25,
-    damage: 62,
-    chargeMult: 2.1,
-    cooldown: 0.56,
-    hitstop: 0.052,
-    shake: 0.16,
-    glassBonus: 1.25,
-    knockback: 1.65,
-    shockwave: 2.1,
-  },
-  crowbar: {
-    id: 'crowbar',
-    reach: 2.85,
-    arcDot: 0.45,
-    damage: 28,
-    chargeMult: 2.0,
-    cooldown: 0.21,
-    hitstop: 0.024,
-    shake: 0.06,
-    glassBonus: 1.8,
-    knockback: 0.9,
-  },
-  launcher: {
-    id: 'launcher',
-    reach: 0,
-    arcDot: 0,
-    damage: 58,
-    chargeMult: 1.4,
-    cooldown: 0.38,
-    hitstop: 0.02,
-    shake: 0.07,
-    isLauncher: true,
-  },
-};
+import { equipOperator } from '../characters/operators.js';
+import { WEAPON_SPECS } from './specs.js';
 
 function buildWeaponMesh(id, batTex) {
   const g = new THREE.Group();
@@ -199,7 +151,8 @@ export function createWeaponSystem(scene, camera) {
     crowbar: buildWeaponMesh('crowbar', batTex),
     launcher: buildWeaponMesh('launcher', batTex),
   };
-  Object.values(tpModels).forEach((m) => {
+  Object.entries(tpModels).forEach(([id, m]) => {
+    m.name = id;
     m.visible = false;
     tpWeaponHolder.add(m);
   });
@@ -208,14 +161,26 @@ export function createWeaponSystem(scene, camera) {
   armL.position.set(-0.32, 1.06, -0.04);
   armL.rotation.x = 0.2;
 
-  playerRig.add(torso, shL, shR, backPack, stripe, legL, legR, head, visor, helmStripe, armPivot, armL);
+  // Named pivots let other operators reuse these geometries and weapon models.
+  head.name = 'helmet';
+  stripe.name = 'stripe';
+  helmStripe.name = 'helmStripe';
+  legL.name = 'legL';
+  legR.name = 'legR';
+  armPivot.name = 'arm';
+  tpWeaponHolder.name = 'weapons';
+  const stock = new THREE.Group();
+  stock.name = 'stock';
+  stock.add(head, visor, helmStripe);
+  playerRig.add(torso, shL, shR, backPack, stripe, legL, legR, stock, armPivot, armL);
   playerRig.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
   scene.add(playerRig);
 
   let activeId = 'bat';
   let swingTimer = 0;
   let swingDuration = 0.26;
-  let cooldownTimer = 0;
+  let nextAttack = 0;
+  let chargeStart = 0;
   let swingSide = 1;
   let charge = 0;
   let isCharging = false;
@@ -242,21 +207,27 @@ export function createWeaponSystem(scene, camera) {
   }
   setWeapon('bat');
 
+  // The simulated frame step is capped. Timings for player input must keep
+  // real time even when a device drops frames during a large explosion.
+  const chargeAt = (now) => Math.min(1, (now - chargeStart) * 0.00145);
   function startCharge() {
-    if (cooldownTimer > 0) return;
+    const now = performance.now();
+    if (now < nextAttack || isCharging) return;
+    chargeStart = now;
     isCharging = true;
   }
 
   function releaseAttack() {
-    if (cooldownTimer > 0) return null;
+    const now = performance.now();
+    if (now < nextAttack) return null;
     const spec = WEAPON_SPECS[activeId];
-    const chargedRatio = Math.min(1, charge);
+    const chargedRatio = isCharging ? chargeAt(now) : 0;
     isCharging = false;
     charge = 0;
     swingSide *= -1;
     swingDuration = spec.cooldown * 0.85;
     swingTimer = swingDuration;
-    cooldownTimer = spec.cooldown;
+    nextAttack = now + spec.cooldown * 1000;
     trailMat.opacity = chargedRatio > 0.65 ? 0.9 : 0.48;
     trailMat.color.set(chargedRatio > 0.65 ? '#d2ff47' : '#fcfcf9');
     trailMesh.rotation.z = swingSide > 0 ? 0.15 : -0.15;
@@ -269,8 +240,7 @@ export function createWeaponSystem(scene, camera) {
   }
 
   function update(dt, elapsed, { playerPos, playerYaw, moveSpeed, showTP, furyActive, camDir, aspect = 1.6 }) {
-    if (cooldownTimer > 0) cooldownTimer = Math.max(0, cooldownTimer - dt);
-    if (isCharging) charge = Math.min(1, charge + dt * 1.45);
+    if (isCharging) charge = chargeAt(performance.now());
     if (swingTimer > 0) swingTimer = Math.max(0, swingTimer - dt);
 
     // Trail fade
@@ -337,11 +307,21 @@ export function createWeaponSystem(scene, camera) {
 
   return {
     setWeapon,
+    setPlayerColor(color, operator = null) {
+      equipOperator(playerRig, operator);
+      helmetMat.color.set(color || '#f33919');
+      limeAccent.color.set(color || '#d2ff47');
+      limeAccent.emissive.set(color || '#a4d91a');
+    },
     getActiveId: () => activeId,
     getSpec: () => WEAPON_SPECS[activeId],
     startCharge,
     releaseAttack,
     cancelCharge,
+    reset() {
+      cancelCharge();
+      nextAttack = swingTimer = trailMat.opacity = 0;
+    },
     getCharge: () => charge,
     isCharging: () => isCharging,
     update,

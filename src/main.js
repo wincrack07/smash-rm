@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createMultiplayer } from './multiplayer/client.js';
 import { createRoomEnvironment, ROOM_W, ROOM_D } from './engine/sceneSetup.js';
 import { buildRoomLayout, spawnSupplyDrop } from './rooms/roomLayouts.js';
 import { createDebrisSystem } from './physics/debrisSystem.js';
@@ -84,7 +85,7 @@ const mapTooltipEl = $('map-tooltip');
 const toastEl = $('toast');
 
 // Subsystems
-const env = createRoomEnvironment(canvas3d, state.seed);
+const env = createRoomEnvironment(canvas3d, state.seed, state.graphics, state.night);
 const { scene, camera, renderer, ceilingGroup } = env;
 const debris = createDebrisSystem(scene);
 const sound = createSoundEngine();
@@ -95,8 +96,6 @@ scene.add(camera);
 
 sound.setSoundEnabled(state.sound);
 sound.setMusicEnabled(state.music);
-env.setNightMode(state.night);
-env.applyGraphicsQuality(state.graphics);
 
 let toastTimer = null;
 function showToast(msg) {
@@ -156,7 +155,7 @@ function saveRecord(key, value) {
   return { best: Math.max(prev, value), isNew };
 }
 
-function registerHitJuice(amount, prop, pos, isDestroy, isChain, isCrit) {
+function registerHitJuice(prop, pos, isDestroy, isChain, isCrit) {
   const t = COPY[state.lang];
   if (isDestroy) {
     state.combo++;
@@ -166,7 +165,7 @@ function registerHitJuice(amount, prop, pos, isDestroy, isChain, isCrit) {
     if (!state.furyActive) {
       state.fury = Math.min(100, state.fury + (prop.value >= 400 ? 18 : 11) + (isChain ? 5 : 0));
     }
-    const mult = state.furyActive ? 2 : 1;
+    const mult = state.furyActive && !multiplayer.active ? 2 : 1;
     const subParts = [];
     if (isChain) subParts.push(t.chain);
     if (isCrit) subParts.push(t.crit);
@@ -185,11 +184,11 @@ function registerHitJuice(amount, prop, pos, isDestroy, isChain, isCrit) {
 }
 
 const destruction = createDestructionEngine(scene, debris, {
-  onPropDamaged(prop, pos, dmg, isCrit) {
-    registerHitJuice(dmg, prop, pos, false, false, isCrit);
+  onPropDamaged(prop, pos, isCrit) {
+    registerHitJuice(prop, pos, false, false, isCrit);
   },
   onPropDestroyed(prop, pos, isChain, isCrit) {
-    registerHitJuice(prop.value, prop, pos, true, isChain, isCrit);
+    registerHitJuice(prop, pos, true, isChain, isCrit);
     if (state.roomId === 'real_office') {
       let quote = null;
       if (prop.type === 'green_alien') quote = state.lang === 'en' ? 'NOT THE ALIEN!' : '¡EL ALIEN NO!';
@@ -197,9 +196,13 @@ const destruction = createDestructionEngine(scene, debris, {
       characters.triggerReaction(pos, state.lang, quote, 5.2);
     }
     const stats = destruction.getStats();
-    if (state.screen === 'playing' && state.mode === 'clear' && stats.remainingCount === 0) {
+    if (!multiplayer.active && state.screen === 'playing' && state.mode === 'clear' && stats.remainingCount === 0) {
       finishRun();
     }
+  },
+  onRemoteHit(prop, pos, broken, crit) {
+    sound.playImpact(prop.material, broken, crit);
+    env.spawnImpactLight(pos, broken ? '#2cf2ff' : '#ffbb66', broken ? 7 : 3, 0.12);
   },
   onHiss(prop, pos) {
     sound.playHiss();
@@ -230,17 +233,41 @@ function syncQualityToDebris() {
 }
 syncQualityToDebris();
 
-// Build initial scene behind landing
+// Build once in the idle time between joining a lobby and starting its round.
+// Never reuse a layout after play begins, even for an immediate rematch.
+let preparedRoom = null;
+function prepareRoom(presetId, seed) {
+  if (preparedRoom?.id === presetId && preparedRoom.seed === seed) return;
+  const real = presetId === 'real_office';
+  env.setArchitectureMode(real ? 'real_office' : 'bay');
+  characters.setVisible(real);
+  if (!real) env.updateSeedLabel(seed);
+  destruction.loadProps(buildRoomLayout(presetId, seed));
+  preparedRoom = { id: presetId, seed };
+}
+
+function warmRoom(presetId, seed) {
+  prepareRoom(presetId, seed);
+  // Initialize materials and upload textures while people are sharing their
+  // code. A one-pixel scissor avoids drawing a full frame behind the lobby.
+  const waiting = preparedRoom;
+  renderer.compileAsync(scene, camera).then(() => {
+    if (preparedRoom !== waiting || !multiplayer.active || state.screen !== 'landing') return;
+    renderer.setScissor(0, 0, 1, 1);
+    renderer.setScissorTest(true);
+    try { renderer.render(scene, camera); }
+    finally { renderer.setScissorTest(false); }
+  }).catch((error) => console.warn('Room preloading skipped', error));
+}
+
 function loadRoom(presetId, seedText) {
   state.roomId = presetId;
   state.seed = (seedText || 'DEMO').trim().toUpperCase().slice(0, 20) || 'DEMO';
   const isReal = state.roomId === 'real_office';
-  env.setArchitectureMode(isReal ? 'real_office' : 'bay');
-  characters.setVisible(isReal);
-  env.updateSeedLabel(state.seed);
+  prepareRoom(state.roomId, state.seed);
+  preparedRoom = null;
   debris.clear();
-  const layout = buildRoomLayout(state.roomId, state.seed);
-  destruction.loadProps(layout);
+  hud.reset();
 
   // Reset player & run telemetry (real_office starts looking down aisle toward Grafana TV, curved window & desks)
   if (isReal) {
@@ -264,11 +291,14 @@ function loadRoom(presetId, seedText) {
   state.timeRemaining = 60;
   state.hitstop = 0;
   state.shake = 0;
-  weapons.cancelCharge();
+  weapons.reset();
   sound.setCombo(0);
 }
 
-loadRoom(state.roomId, state.seed);
+const multiplayer = createMultiplayer({
+  state, scene, camera, weapons, sound, destruction, hud, env, debris, haptic,
+  warmRoom, loadRoom, setScreen, finishRun, showToast, applyCopy, furyEffects,
+});
 
 // Render UI copy & dynamic chips
 function renderChips() {
@@ -283,7 +313,6 @@ function renderChips() {
     b.addEventListener('click', () => {
       state.roomId = r.id;
       renderChips();
-      loadRoom(state.roomId, $('seed-input').value || 'DEMO');
       $('landing-chars-btn').classList.toggle('highlighted', state.roomId === 'real_office');
       $('hud-chars-btn').style.display = state.roomId === 'real_office' ? 'inline-flex' : 'none';
     });
@@ -355,9 +384,8 @@ function renderChips() {
 function applyCopy() {
   const t = COPY[state.lang];
   $('landing-tagline').textContent = t.tagline;
-  $('seed-input').placeholder = t.inputPlaceholder;
+  $('seed-input').placeholder = window.innerWidth < 495 ? t.inputShort : t.inputPlaceholder;
   $('enter-label').textContent = t.enterBtn;
-  $('demo-btn').textContent = t.demoLink;
   $('landing-chars-btn').textContent = t.charsBtn;
   $('landing-chars-btn').classList.toggle('highlighted', state.roomId === 'real_office');
   $('hud-chars-lbl').textContent = t.charsHudBtn;
@@ -407,6 +435,7 @@ function applyCopy() {
   $('pause-leave-btn').textContent = t.leaveRoom;
   $('pause-cam-btn').textContent = `${t.cameraLabel}: ${t.camNames[state.cameraMode]}`;
   $('invoice-title').textContent = t.invoiceTitle;
+  $('invoice-record-badge').textContent = t.newRecord;
   $('inv-again-btn').textContent = t.playAgain;
   $('inv-home-btn').textContent = t.backHome;
   $('inv-lbl-room').textContent = t.roomLabel;
@@ -419,6 +448,8 @@ function applyCopy() {
   $('tog-motion').classList.toggle('on', state.reducedMotion);
   $('sel-graphics').value = state.graphics;
   $('sel-lang').value = state.lang;
+  document.documentElement.lang = state.lang;
+  multiplayer.translate();
   renderChips();
 }
 
@@ -449,6 +480,13 @@ function getRoomFullName() {
 
 function setScreen(next) {
   resetTouchInteractions();
+  keys.clear();
+  weapons.cancelCharge();
+  if (next !== 'playing' && document.pointerLockElement) document.exitPointerLock();
+  if (next === 'invoice' || next === 'landing') {
+    $('modal-settings').classList.remove('open');
+    $('modal-characters').classList.remove('open');
+  }
   state.screen = next;
   env.setCeilingVisible(next !== 'map');
   $('hud-chars-btn').style.display = state.roomId === 'real_office' ? 'inline-flex' : 'none';
@@ -465,7 +503,7 @@ function setScreen(next) {
   if (next === 'photo') {
     const t = COPY[state.lang];
     const st = destruction.getStats();
-    $('photo-sub').textContent = `${getRoomFullName()} · ${t.pausedTag}`;
+    $('photo-sub').textContent = `${getRoomFullName()} · ${multiplayer.active ? (state.lang === 'es' ? 'EN VIVO' : 'LIVE') : t.pausedTag}`;
     $('photo-stats').textContent = `$${Math.round(st.destroyedValue).toLocaleString()} · ${Math.round(st.percent)}%`;
     applyPhotoPreset(state.photoPreset);
   } else if (next === 'map') {
@@ -486,7 +524,7 @@ function enterGame(seedText) {
 
 function finishRun() {
   const st = destruction.getStats();
-  const key = `${state.roomId}:${state.mode}`;
+  const key = (multiplayer.active ? 'team:' : '') + `${state.roomId}:${state.mode}`;
   const rec = saveRecord(key, Math.round(st.destroyedValue));
   $('inv-total').textContent = `$${Math.round(st.destroyedValue).toLocaleString()}`;
   $('inv-room').textContent = `${getRoomFullName()} (${state.seed})`;
@@ -572,9 +610,14 @@ function toggleNight() {
 
 function activateFury() {
   if (state.furyActive || state.fury < 100) return;
+  if (multiplayer.active) return multiplayer.fury();
   state.fury = 0;
   state.furyActive = true;
   state.furyTimeLeft = 7.0;
+  furyEffects();
+}
+
+function furyEffects() {
   sound.playFuryStart();
   haptic([18, 20, 30]);
   hud.triggerFlash('#d2ff47', 0.38);
@@ -601,7 +644,26 @@ function getAimRay() {
   return raycaster.ray;
 }
 
+function startCharge() {
+  if (multiplayer.active && !multiplayer.ready()) return;
+  if (weapons.isCharging()) return;
+  weapons.startCharge();
+  if (multiplayer.active && weapons.isCharging()) multiplayer.charge();
+}
+
+function pickupOrThrow() {
+  const ray = getAimRay();
+  if (multiplayer.active) {
+    if (!multiplayer.ready()) return;
+    multiplayer.attack(ray, 0, true);
+    sound.playSwing(true);
+  } else {
+    destruction.pickupOrThrow(ray, state.playerPos, ray.direction);
+  }
+}
+
 function performReleaseAttack() {
+  if (multiplayer.active && !multiplayer.ready()) return weapons.cancelCharge();
   const res = weapons.releaseAttack();
   if (!res) return;
   sound.unlock();
@@ -609,55 +671,33 @@ function performReleaseAttack() {
   const ray = getAimRay();
   camDir.copy(ray.direction).normalize();
 
+  if (multiplayer.active) {
+    multiplayer.attack(ray, chargedRatio);
+    sound.playSwing(isChargedCrit || spec.isLauncher || spec.id === 'sledge');
+    if (!state.reducedMotion) state.shake = Math.max(state.shake, spec.shake * (isChargedCrit ? 1.6 : 0.8));
+    if (state.roomId === 'real_office') characters.checkSwingDodge(state.playerPos, state.lang);
+    return;
+  }
+
   if (spec.isLauncher) {
     sound.playSwing(true);
-    destruction.pickupOrThrow({ origin: new THREE.Vector3(0, -99, 0), direction: camDir }, state.playerPos, camDir);
+    destruction.pickupOrThrow(null, state.playerPos, camDir);
     if (!state.reducedMotion) state.shake = Math.max(state.shake, spec.shake);
     return;
   }
 
   sound.playSwing(isChargedCrit || spec.id === 'sledge');
 
-  // Direct targeted ray hit first so clicking on any object feels ultra precise!
-  const furyMult = state.furyActive ? 2.0 : 1.0;
-  const baseDmg = spec.damage * (1 + chargedRatio * (spec.chargeMult - 1)) * furyMult;
-  const directHit = destruction.raycastProps(ray, spec.reach + 1.15);
-
-  let hitAny = false;
-  let killedAny = false;
-  if (directHit) {
-    const bonus = directHit.prop.material === 'glass' ? (spec.glassBonus || 1) : 1;
-    const k = destruction.damageProp(directHit.prop, baseDmg * bonus, directHit.point, camDir, { isCrit: isChargedCrit || bonus > 1.5 });
-    hitAny = true;
-    killedAny = k;
-  }
-
-  // Wide melee sweep for smashing clusters (bottles, keyboards, cups)
-  const sweepHits = destruction.meleeSweep(state.playerPos, camDir, spec.reach, spec.arcDot, baseDmg * 0.85, {
-    isCrit: isChargedCrit,
-    isChain: hitAny,
-  });
-  if (sweepHits.length > 0) {
-    hitAny = true;
-    if (sweepHits.some((h) => h.killed)) killedAny = true;
-  }
-
-  // Sledgehammer radial shockwave!
-  if (spec.shockwave && directHit) {
-    destruction.meleeSweep(directHit.point, new THREE.Vector3(0, 0.4, -1).normalize(), spec.shockwave, -1, 32 * furyMult, {
-      isChain: true,
-      isCrit: isChargedCrit,
-    });
-  }
+  const { hit, killed } = destruction.strike(ray, state.playerPos, spec, chargedRatio, state.furyActive);
 
   // Comedic office character dodge if swinging close to a coworker
   if (state.roomId === 'real_office') {
     characters.checkSwingDodge(state.playerPos, state.lang);
   }
 
-  if (hitAny) {
+  if (hit) {
     if (!state.reducedMotion) state.shake = Math.max(state.shake, spec.shake * (isChargedCrit ? 1.6 : 1));
-    state.hitstop = Math.max(state.hitstop, killedAny ? spec.hitstop : spec.hitstop * 0.45);
+    state.hitstop = Math.max(state.hitstop, killed ? spec.hitstop : spec.hitstop * 0.45);
   }
 }
 
@@ -732,8 +772,13 @@ function updateJoyFromPointer(clientX, clientY) {
 
 // Input state
 const keys = new Set();
+window.addEventListener('blur', () => {
+  keys.clear();
+  resetTouchInteractions();
+  weapons.cancelCharge();
+});
 window.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if ($('room-dialog').open || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   const k = e.key.toLowerCase();
   keys.add(k);
 
@@ -745,7 +790,7 @@ window.addEventListener('keydown', (e) => {
     else if (state.screen === 'paused' || state.screen === 'photo' || state.screen === 'map') setScreen('playing');
     return;
   }
-  if (state.screen === 'landing') return;
+  if (state.screen === 'landing' || state.screen === 'invoice' || e.repeat) return;
 
   if (k === 'f') {
     setScreen(state.screen === 'photo' ? 'playing' : 'photo');
@@ -769,19 +814,21 @@ window.addEventListener('keydown', (e) => {
       activateFury();
     } else if (k === 't') {
       sound.unlock();
-      destruction.pickupOrThrow(getAimRay(), state.playerPos, getAimRay().direction);
+      pickupOrThrow();
     } else if (k === 'g' && state.mode === 'free') {
+      if (multiplayer.active) return multiplayer.drop();
       const drop = spawnSupplyDrop(state.seed);
       destruction.addProps(drop);
       showToast(state.lang === 'en' ? 'Supply crate dropped!' : '¡Caja de objetos lanzada!');
     } else if (k === 'r') {
+      if (multiplayer.active) return multiplayer.start();
       loadRoom(state.roomId, state.seed);
       showToast(state.lang === 'en' ? 'Room reset' : 'Cuarto reiniciado');
     } else if (k === 'l') {
       try { canvas3d.requestPointerLock?.()?.catch?.(() => {}); } catch {}
     } else if (k === ' ') {
       e.preventDefault();
-      if (!e.repeat) weapons.startCharge();
+      if (!e.repeat) startCharge();
     }
   }
 });
@@ -876,13 +923,11 @@ canvas3d.addEventListener('pointerdown', (e) => {
     orbit.dragging = true;
     orbit.lastX = e.clientX;
     orbit.lastY = e.clientY;
-    // Also pickup/throw on quick right click
-    const ray = getAimRay();
-    destruction.pickupOrThrow(ray, state.playerPos, ray.direction);
+    pickupOrThrow();
   } else if (e.button === 0) {
     state.aimX = state.pointerLocked ? window.innerWidth * 0.5 : e.clientX;
     state.aimY = state.pointerLocked ? window.innerHeight * 0.5 : e.clientY;
-    weapons.startCharge();
+    startCharge();
   }
 });
 
@@ -993,7 +1038,7 @@ function handleCanvasPointerEnd(e) {
       touchLook.pointerId = null;
       touchLook.moved = 0;
       if (isQuickTap && state.screen === 'playing') {
-        weapons.startCharge();
+        startCharge();
         performReleaseAttack();
       }
     }
@@ -1041,7 +1086,6 @@ $('seed-form').addEventListener('submit', (e) => {
   e.preventDefault();
   enterGame($('seed-input').value || 'DEMO');
 });
-$('demo-btn').addEventListener('click', () => enterGame('DEMO'));
 
 $('menu-toggle').addEventListener('click', () => {
   const open = $('menu-popover').classList.toggle('open');
@@ -1089,10 +1133,16 @@ $('map-reset').addEventListener('click', () => applyMapPreset('room'));
 $('pause-settings-btn').addEventListener('click', () => $('modal-settings').classList.add('open'));
 $('pause-resume-btn').addEventListener('click', () => setScreen('playing'));
 $('pause-restart-btn').addEventListener('click', () => {
+  if (multiplayer.active) return multiplayer.start();
   loadRoom(state.roomId, state.seed);
   setScreen('playing');
 });
 $('pause-crate-btn').addEventListener('click', () => {
+  if (multiplayer.active) {
+    multiplayer.drop();
+    setScreen('playing');
+    return;
+  }
   destruction.addProps(spawnSupplyDrop(state.seed));
   setScreen('playing');
   showToast(state.lang === 'en' ? 'Supply crate dropped!' : '¡Caja extra lanzada!');
@@ -1102,7 +1152,11 @@ $('pause-cam-btn').addEventListener('click', () => {
   const t = COPY[state.lang];
   $('pause-cam-btn').textContent = `${t.cameraLabel}: ${t.camNames[state.cameraMode]}`;
 });
-$('pause-leave-btn').addEventListener('click', () => setScreen('landing'));
+function leaveGame() {
+  if (multiplayer.active) multiplayer.leave();
+  else setScreen('landing');
+}
+$('pause-leave-btn').addEventListener('click', leaveGame);
 
 $('landing-chars-btn').addEventListener('click', openCharactersModal);
 $('hud-chars-btn').addEventListener('click', openCharactersModal);
@@ -1129,10 +1183,11 @@ $('chars-save-btn').addEventListener('click', () => {
 });
 
 $('inv-again-btn').addEventListener('click', () => {
+  if (multiplayer.active) return multiplayer.start();
   loadRoom(state.roomId, state.seed);
   setScreen('playing');
 });
-$('inv-home-btn').addEventListener('click', () => setScreen('landing'));
+$('inv-home-btn').addEventListener('click', leaveGame);
 
 // Virtual Joystick (left thumb analog move)
 const joyEl = $('touch-joy');
@@ -1180,7 +1235,7 @@ touchSmashBtn.addEventListener('pointerdown', (e) => {
   smashPointerId = e.pointerId;
   touchSmashBtn.setPointerCapture?.(e.pointerId);
   touchSmashBtn.classList.add('charging');
-  weapons.startCharge();
+  startCharge();
 });
 const endSmash = (e) => {
   if (smashPointerId !== e.pointerId) return;
@@ -1197,8 +1252,7 @@ touchThrowBtn.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   sound.unlock();
   if (e.pointerType === 'touch') syncTouchMode(true);
-  const ray = getAimRay();
-  destruction.pickupOrThrow(ray, state.playerPos, ray.direction);
+  pickupOrThrow();
   haptic(10);
 });
 
@@ -1268,7 +1322,10 @@ function syncModeNavLabels() {
   $('map-photo-btn').textContent = compact ? t.hudPhoto : t.photoBtn;
 }
 
+let prevScreen = null;
 function handleResize() {
+  const t = COPY[state.lang];
+  $('seed-input').placeholder = window.innerWidth < 495 ? t.inputShort : t.inputPlaceholder;
   env.resize();
   hud.resize();
   syncModeNavLabels();
@@ -1277,12 +1334,12 @@ function handleResize() {
 window.addEventListener('resize', handleResize);
 handleResize();
 applyCopy();
+multiplayer.init();
 
 // Main RAF loop
 let lastTime = performance.now();
 let elapsed = 0;
 let slowFrameAccum = 0;
-let prevScreen = null;
 let lastFuryPct = -1;
 let lastFuryState = '';
 let lastHolding = false;
@@ -1297,6 +1354,10 @@ function loop(now) {
   const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
   elapsed += rawDt;
+
+  // The landing page and lobby are opaque. Keep the GPU idle until a match starts.
+  if (state.screen === 'landing') return;
+  if (multiplayer.active) multiplayer.clock();
 
   // Pause 3D rendering while behind static modals (paused / invoice) to save GPU
   if (state.screen === 'paused' || state.screen === 'invoice') {
@@ -1332,9 +1393,9 @@ function loop(now) {
     }
 
     const dt = rawDt;
-    state.elapsedRun += dt;
+    if (!multiplayer.active) state.elapsedRun += dt;
 
-    if (state.mode === 'timed60') {
+    if (!multiplayer.active && state.mode === 'timed60') {
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
       if (state.timeRemaining <= 0) {
         finishRun();
@@ -1349,7 +1410,7 @@ function loop(now) {
       }
     }
 
-    if (state.furyActive) {
+    if (!multiplayer.active && state.furyActive) {
       state.furyTimeLeft -= dt;
       if (state.furyTimeLeft <= 0) {
         state.furyActive = false;
@@ -1392,6 +1453,7 @@ function loop(now) {
       speed = (joyMag > 0.85 ? 8.4 : 6.4) * joyMag * (state.furyActive ? 1.25 : 1.0);
     }
 
+    if (multiplayer.active && !multiplayer.ready()) speed = 0;
     let moveMag = 0;
     if (tmpMove.lengthSq() > 0.001) {
       tmpMove.normalize().multiplyScalar(speed * dt);
@@ -1438,10 +1500,12 @@ function loop(now) {
       camera.updateProjectionMatrix();
     }
 
-    // Update target under reticle
+    // Aim with the current frame’s camera even on slower devices.
+    camera.updateMatrixWorld();
     const ray = getAimRay();
     const hit = destruction.raycastProps(ray, 5.2);
-    state.targetProp = hit ? hit.prop : null;
+    const rival = multiplayer.target(ray, hit?.dist);
+    state.targetProp = !rival && hit ? hit.prop : null;
 
     // Hold anchor in left hand
     holdAnchor.copy(state.playerPos).addScaledVector(ray.direction, 1.15).addScaledVector(tmpRight, -0.42);
@@ -1457,12 +1521,13 @@ function loop(now) {
       aspect: camera.aspect,
     });
 
-    destruction.update(dt, elapsed, holdAnchor);
+    if (multiplayer.down) weapons.viewRig.visible = weapons.playerRig.visible = false;
+    destruction.update(dt, elapsed, holdAnchor, multiplayer.self);
     debris.update(dt, elapsed);
     characters.update(dt, elapsed);
     env.updateAtmosphere(dt, elapsed);
 
-    const isHolding = Boolean(destruction.getHeldProp());
+    const isHolding = Boolean(destruction.getHeldProp(multiplayer.self || undefined));
     const charge = weapons.getCharge();
     const critReady = weapons.isCharging() && charge >= 0.62;
     const fPct = Math.round(state.furyActive ? (state.furyTimeLeft / 7) * 100 : state.fury);
@@ -1493,6 +1558,7 @@ function loop(now) {
       copy: COPY[state.lang],
       lang: state.lang,
       isTouch: state.isTouch,
+      online: multiplayer.active,
       mode: state.mode,
       elapsedRun: state.elapsedRun,
       timeRemaining: state.timeRemaining,
@@ -1509,11 +1575,17 @@ function loop(now) {
       aimY: centerAim ? window.innerHeight * 0.5 : state.aimY,
       charge,
       targetProp: state.targetProp,
+      rival,
+      turnHint: !rival && multiplayer.turnHint(),
       holdingProp: isHolding,
     });
   } else if (state.screen === 'photo' || state.screen === 'map') {
-    // Scene is frozen in Photo Mode / Room Map — show operator rig cleanly
-    weapons.playerRig.visible = true;
+    if (multiplayer.active) {
+      destruction.update(rawDt, elapsed, null, multiplayer.self);
+      debris.update(rawDt, elapsed);
+    }
+    // Show the operator rig in photo mode and on the map.
+    weapons.playerRig.visible = !multiplayer.down;
     weapons.playerRig.position.set(state.playerPos.x, 0, state.playerPos.z);
     weapons.playerRig.rotation.y = state.yaw;
     weapons.viewRig.visible = false;
@@ -1537,16 +1609,8 @@ function loop(now) {
     env.setCeilingVisible(state.screen !== 'map' && camera.position.y < maxCeil);
     env.updateAtmosphere(rawDt, elapsed);
     hud.render(rawDt, { screen: state.screen });
-  } else {
-    // Landing/paused slow dramatic background camera pan
-    if (state.screen === 'landing') {
-      camera.position.set(Math.sin(elapsed * 0.16) * 4.2, 2.25, 3.8 + Math.cos(elapsed * 0.16) * 0.8);
-      camera.lookAt(0, 1.05, -1.6);
-    }
-    env.updateAtmosphere(rawDt, elapsed);
-    hud.render(rawDt, { screen: state.screen });
   }
-
+  if (multiplayer.active) multiplayer.update(rawDt, now);
   renderer.render(scene, camera);
 }
 

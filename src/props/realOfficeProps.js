@@ -60,22 +60,13 @@ function getOfficeAssets(seedText) {
   return cachedOfficeAssets;
 }
 
-export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) {
+export function buildRealOfficeProp(type, g, variant, seedText, addCrack) {
   const a = getOfficeAssets(seedText);
   let onCrackScreen = null;
 
   switch (type) {
     case 'bench_desk_white': {
       // Double white office bench desk (2.8m x 1.35m) with central privacy divider, desk pads & mesh bin
-      meta.nameEs = 'Escritorio Bench Blanco';
-      meta.nameEn = 'White Bench Desk';
-      meta.material = 'wood';
-      meta.value = 680;
-      meta.maxHp = 95;
-      meta.mass = 46;
-      meta.liftable = false;
-      meta.supportTopY = 0.76;
-      meta.halfExtents.set(1.4, 0.38, 0.68);
 
       const top = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.045, 1.35), a.whiteDeskMat);
       top.position.y = 0.737;
@@ -112,13 +103,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
     }
 
     case 'ergo_chair': {
-      meta.nameEs = 'Silla Ergonómica';
-      meta.nameEn = 'Ergonomic Mesh Chair';
-      meta.material = 'metal';
-      meta.value = 310;
-      meta.maxHp = 44;
-      meta.mass = 13;
-      meta.halfExtents.set(0.32, 0.58, 0.32);
 
       // 5-star chrome base + casters
       for (let i = 0; i < 5; i++) {
@@ -154,13 +138,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
     }
 
     case 'gaming_chair': {
-      meta.nameEs = 'Silla Gaming Negra';
-      meta.nameEn = 'Black Gaming Chair';
-      meta.material = 'metal';
-      meta.value = 440;
-      meta.maxHp = 52;
-      meta.mass = 17;
-      meta.halfExtents.set(0.35, 0.65, 0.35);
 
       for (let i = 0; i < 5; i++) {
         const ang = (i / 5) * Math.PI * 2;
@@ -198,15 +175,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
     }
 
     case 'grafana_tv': {
-      meta.nameEs = 'TV Grafana 65"';
-      meta.nameEn = '65" Grafana TV';
-      meta.material = 'electronics';
-      meta.value = 1850;
-      meta.maxHp = 48;
-      meta.mass = 26;
-      meta.liftable = false;
-      meta.wallMounted = true;
-      meta.halfExtents.set(0.95, 0.56, 0.1);
 
       const frame = new THREE.Mesh(new THREE.BoxGeometry(1.88, 1.08, 0.065), a.blackMatteMat);
       const scrMat = new THREE.MeshStandardMaterial({
@@ -236,15 +204,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
     }
 
     case 'ceiling_tv': {
-      meta.nameEs = 'TV Colgante';
-      meta.nameEn = 'Ceiling-Mounted TV';
-      meta.material = 'electronics';
-      meta.value = 1200;
-      meta.maxHp = 38;
-      meta.mass = 18;
-      meta.liftable = false;
-      meta.hanging = true;
-      meta.halfExtents.set(0.75, 0.45, 0.14);
 
       const pivot = new THREE.Group();
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.75, 10), a.blackMatteMat);
@@ -265,14 +224,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
 
     case 'pos_kiosk': {
       // White vertical self-order POS kiosk with thermal receipt strips (Frame 5)
-      meta.nameEs = 'Kiosco POS Vertical';
-      meta.nameEn = 'POS Touch Kiosk';
-      meta.material = 'electronics';
-      meta.value = 890;
-      meta.maxHp = 36;
-      meta.mass = 14;
-      meta.extraDebris = 'paper';
-      meta.halfExtents.set(0.18, 0.36, 0.16);
 
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.28), a.whiteDeskMat);
       base.position.y = 0.12;
@@ -311,13 +262,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
 
     case 'pos_tablet': {
       // Compact white POS tablet stand with handheld scanner (Frame 11)
-      meta.nameEs = 'Tablet POS';
-      meta.nameEn = 'POS Tablet Stand';
-      meta.material = 'electronics';
-      meta.value = 540;
-      meta.maxHp = 22;
-      meta.mass = 4.2;
-      meta.halfExtents.set(0.18, 0.2, 0.15);
 
       const stand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.16), a.blackMatteMat);
       stand.position.y = 0.09;
@@ -338,13 +282,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
     }
 
     case 'dev_monitor_real': {
-      meta.nameEs = 'Monitor de Oficina';
-      meta.nameEn = 'Office Monitor';
-      meta.material = 'electronics';
-      meta.value = 620;
-      meta.maxHp = 26;
-      meta.mass = 6.8;
-      meta.halfExtents.set(0.38, 0.27, 0.15);
 
       const scrIdx = variant % 5;
       let scrMat = a.screenMats[scrIdx];
@@ -379,14 +316,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
     }
 
     case 'macbook_pro': {
-      meta.nameEs = 'MacBook Pro';
-      meta.nameEn = 'MacBook Pro';
-      meta.material = 'electronics';
-      meta.value = 1450;
-      meta.maxHp = 22;
-      meta.mass = 2.0;
-      meta.extraDebris = 'keys';
-      meta.halfExtents.set(0.18, 0.12, 0.14);
 
       const deck = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.015, 0.24), a.aluMat);
       deck.position.y = 0.008;
@@ -406,15 +335,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
 
     case 'white_cabinet': {
       // Tall white storage cabinet where the green alien peeks over (Frames 9, 10)
-      meta.nameEs = 'Archivador Blanco';
-      meta.nameEn = 'White Tall Cabinet';
-      meta.material = 'wood';
-      meta.value = 420;
-      meta.maxHp = 88;
-      meta.mass = 40;
-      meta.liftable = false;
-      meta.supportTopY = 1.88;
-      meta.halfExtents.set(0.42, 0.94, 0.3);
 
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.88, 0.56), a.whiteDeskMat);
       box.position.y = 0.94;
@@ -426,13 +346,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
 
     case 'green_alien': {
       // Iconic peeking green alien head & hand from IMG_8865.MOV Frame 10!
-      meta.nameEs = 'Alien Verde';
-      meta.nameEn = 'Peeking Green Alien';
-      meta.material = 'ceramic';
-      meta.value = 250;
-      meta.maxHp = 18;
-      meta.mass = 2.6;
-      meta.halfExtents.set(0.18, 0.22, 0.18);
 
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 16), a.alienMat);
       head.scale.set(0.88, 1.18, 1.05);
@@ -461,16 +374,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
     }
 
     case 'aquaman_poster': {
-      meta.nameEs = 'Póster Aquaman';
-      meta.nameEn = 'Aquaman Wall Poster';
-      meta.material = 'paper';
-      meta.value = 80;
-      meta.maxHp = 10;
-      meta.mass = 0.5;
-      meta.liftable = false;
-      meta.wallMounted = true;
-      meta.extraDebris = 'paper';
-      meta.halfExtents.set(0.24, 0.34, 0.03);
 
       const sheet = new THREE.Mesh(
         new THREE.PlaneGeometry(0.46, 0.64),
@@ -481,14 +384,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
     }
 
     case 'iced_coffee_cup': {
-      meta.nameEs = 'Café Helado';
-      meta.nameEn = 'Iced Coffee Cup';
-      meta.material = 'glass';
-      meta.value = 12;
-      meta.maxHp = 6;
-      meta.mass = 0.4;
-      meta.extraDebris = 'water';
-      meta.halfExtents.set(0.055, 0.09, 0.055);
 
       const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.034, 0.15, 12), a.clearCupMat);
       cup.position.y = 0.075;
@@ -505,13 +400,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
 
     case 'red_bucket_cup': {
       // Iconic red bucket/tumbler seen in Frames 4 & 5
-      meta.nameEs = 'Vaso Rojo Grande';
-      meta.nameEn = 'Large Red Tumbler';
-      meta.material = 'plastic';
-      meta.value = 35;
-      meta.maxHp = 12;
-      meta.mass = 0.9;
-      meta.halfExtents.set(0.11, 0.14, 0.11);
 
       const body = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.088, 0.25, 16), a.redCupMat);
       body.position.y = 0.125;
@@ -524,14 +412,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
     }
 
     case 'shipping_boxes': {
-      meta.nameEs = 'Cajas de Envío';
-      meta.nameEn = 'Shipping Boxes';
-      meta.material = 'wood';
-      meta.value = 45;
-      meta.maxHp = 18;
-      meta.mass = 3.2;
-      meta.extraDebris = 'paper';
-      meta.halfExtents.set(0.24, 0.22, 0.2);
 
       const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.34), a.cardboardMat);
       b1.position.y = 0.1;
@@ -545,14 +425,6 @@ export function buildRealOfficeProp(type, g, meta, variant, seedText, addCrack) 
     }
 
     case 'frosted_glass_panel': {
-      meta.nameEs = 'Panel de Vidrio Esmerilado';
-      meta.nameEn = 'Frosted Glass Divider';
-      meta.material = 'glass';
-      meta.value = 650;
-      meta.maxHp = 36;
-      meta.mass = 30;
-      meta.liftable = false;
-      meta.halfExtents.set(1.0, 1.15, 0.07);
 
       const pane = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.1, 0.035), a.frostedMat);
       pane.position.y = 1.1;

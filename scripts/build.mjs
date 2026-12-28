@@ -73,7 +73,9 @@ async function run() {
   js = js.replace(/<\/script/gi, '<\\/script');
 
   const fontCss = buildFontCss();
-  const appCss = fs.readFileSync(path.join(srcDir, 'styles.css'), 'utf8');
+  const portraits = fs.readFileSync(path.join(root, 'assets/operators.webp')).toString('base64');
+  const appCss = fs.readFileSync(path.join(srcDir, 'styles.css'), 'utf8')
+    .replace('__OPERATOR_SHEET__', () => portraits);
   const combinedCss = `${fontCss}\n${appCss}`;
 
   const template = fs.readFileSync(path.join(srcDir, 'template.html'), 'utf8');

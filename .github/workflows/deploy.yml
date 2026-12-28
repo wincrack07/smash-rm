@@ -27,6 +27,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test game and room rules
+        run: npm test
+
       - name: Build
         run: npm run build
 

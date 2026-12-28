@@ -6,7 +6,11 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "deploy": "cf deploy",
-    "dev": "cf dev"
+    "dev": "cf dev",
+    "test": "node --test tests/*.test.js",
+    "test:rooms": "node scripts/test-rooms.mjs",
+    "test:browser": "node scripts/test-browser.mjs",
+    "render:operators": "node scripts/render-operators.mjs"
   },
   "dependencies": {
     "@fontsource/anton": "^5.1.1",
@@ -17,6 +21,7 @@
   "devDependencies": {
     "cf": "^1.4.0",
     "esbuild": "^0.24.2",
+    "playwright": "^1.66.1",
     "typescript": "^7.1.2",
     "wrangler": "^4.177.0"
   }

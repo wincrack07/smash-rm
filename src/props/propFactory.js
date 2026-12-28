@@ -11,7 +11,6 @@ import { buildRealOfficeProp } from './realOfficeProps.js';
 import { mergeGroupMeshes } from '../utils/meshOptimize.js';
 
 let cachedAssets = null;
-let propIdSeq = 1;
 
 function getSharedAssets(seedText) {
   if (cachedAssets && cachedAssets.seedText === seedText) return cachedAssets;
@@ -109,27 +108,15 @@ function addCrackPlane(parent, w, h, x, y, z, ry, crackTex) {
   return m;
 }
 
-export function createProp(type, opts = {}) {
-  const seedText = opts.seedText || 'DEMO';
+export function attachPropMesh(prop) {
+  const { type, seedText, variant } = prop;
   const assets = getSharedAssets(seedText);
-  const variant = opts.variant ?? 0;
   const g = new THREE.Group();
-  let meta = {
-    type,
-    nameEs: 'Objeto',
-    nameEn: 'Object',
-    material: 'wood',
-    value: 100,
-    maxHp: 30,
-    mass: 10,
-    liftable: true,
-    supportTopY: null,
-    halfExtents: new THREE.Vector3(0.3, 0.3, 0.3),
-    extraDebris: null,
-    hanging: false,
-    wallMounted: false,
-    explosive: false,
-  };
+  g.position.copy(prop.position);
+  g.rotation.setFromVector3(prop.rotation);
+  prop.position = g.position;
+  prop.rotation = g.rotation;
+  prop.mesh = g;
   let crackMeshes = [];
   let screenMat = null;
   let screenVariant = variant;
@@ -137,7 +124,6 @@ export function createProp(type, opts = {}) {
 
   switch (type) {
     case 'office_desk': {
-      meta = { ...meta, nameEs: 'Escritorio de Roble', nameEn: 'Oak Desk', material: 'wood', value: 450, maxHp: 90, mass: 36, liftable: false, supportTopY: 0.78, halfExtents: new THREE.Vector3(1.1, 0.39, 0.5) };
       const top = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 1.0), assets.woodMat);
       top.position.y = 0.74;
       g.add(top);
@@ -166,7 +152,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'glass_table': {
-      meta = { ...meta, nameEs: 'Mesa de Cristal', nameEn: 'Glass Table', material: 'glass', value: 520, maxHp: 42, mass: 26, liftable: false, supportTopY: 0.76, halfExtents: new THREE.Vector3(1.05, 0.38, 0.58) };
       const top = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.05, 1.15), assets.glassClearMat.clone());
       top.position.y = 0.735;
       g.add(top);
@@ -198,7 +183,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'metal_shelf': {
-      meta = { ...meta, nameEs: 'Estantería Industrial', nameEn: 'Industrial Shelf', material: 'metal', value: 380, maxHp: 82, mass: 28, liftable: false, supportTopY: 1.56, halfExtents: new THREE.Vector3(0.92, 0.85, 0.28) };
       for (const lx of [-0.88, 0.88]) {
         for (const lz of [-0.24, 0.24]) {
           const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.66, 0.05), assets.inkMat);
@@ -218,7 +202,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'glass_wall': {
-      meta = { ...meta, nameEs: 'Mampara de Cristal', nameEn: 'Glass Partition', material: 'glass', value: 600, maxHp: 38, mass: 34, liftable: false, halfExtents: new THREE.Vector3(1.15, 1.1, 0.09) };
       const pane = new THREE.Mesh(new THREE.BoxGeometry(2.18, 2.04, 0.035), assets.glassClearMat.clone());
       pane.position.y = 1.08;
       g.add(pane);
@@ -240,7 +223,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'ultrawide_monitor': {
-      meta = { ...meta, nameEs: 'Monitor Ultrawide', nameEn: 'Ultrawide Monitor', material: 'electronics', value: 580, maxHp: 28, mass: 7.5, halfExtents: new THREE.Vector3(0.46, 0.28, 0.14) };
       screenVariant = variant;
       screenMat = new THREE.MeshStandardMaterial({
         map: assets.screens[screenVariant % 6],
@@ -265,7 +247,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'crt_monitor': {
-      meta = { ...meta, nameEs: 'Monitor CRT Retro', nameEn: 'Retro CRT TV', material: 'electronics', value: 320, maxHp: 38, mass: 16, halfExtents: new THREE.Vector3(0.28, 0.25, 0.26) };
       screenVariant = variant;
       screenMat = new THREE.MeshStandardMaterial({
         map: assets.screens[screenVariant % 6],
@@ -290,7 +271,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'pc_tower': {
-      meta = { ...meta, nameEs: 'Torre Gaming RGB', nameEn: 'Gaming PC Tower', material: 'electronics', value: 640, maxHp: 46, mass: 12, halfExtents: new THREE.Vector3(0.14, 0.26, 0.25) };
       const caseBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.5, 0.46), assets.darkMetalMat);
       caseBody.position.y = 0.25;
       // Tempered glass side panel showing interior GPU & glowing fan
@@ -309,7 +289,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'office_printer': {
-      meta = { ...meta, nameEs: 'Impresora de Oficina', nameEn: 'Office Printer', material: 'electronics', value: 490, maxHp: 42, mass: 14, halfExtents: new THREE.Vector3(0.32, 0.21, 0.26), extraDebris: 'paper' };
       const lower = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.24, 0.46), assets.plasticLightMat);
       lower.position.y = 0.12;
       const upper = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.44), assets.plasticDarkMat);
@@ -328,7 +307,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'mechanical_keyboard': {
-      meta = { ...meta, nameEs: 'Teclado Mecánico', nameEn: 'Mech Keyboard', material: 'electronics', value: 160, maxHp: 18, mass: 1.8, halfExtents: new THREE.Vector3(0.22, 0.03, 0.09), extraDebris: 'keys' };
       const frame = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.032, 0.16), assets.darkMetalMat);
       frame.position.y = 0.016;
       g.add(frame);
@@ -348,7 +326,6 @@ export function createProp(type, opts = {}) {
 
     case 'glass_bottle': {
       const bottleMats = [assets.glassGreenMat, assets.glassAmberMat, assets.glassClearMat];
-      meta = { ...meta, nameEs: 'Botella de Cristal', nameEn: 'Glass Bottle', material: 'glass', value: 35, maxHp: 10, mass: 0.9, halfExtents: new THREE.Vector3(0.055, 0.165, 0.055) };
       const pts = [
         new THREE.Vector2(0.0, 0.0),
         new THREE.Vector2(0.048, 0.0),
@@ -372,7 +349,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'wine_crate_rack': {
-      meta = { ...meta, nameEs: 'Caja de Botellas', nameEn: 'Bottle Crate', material: 'wood', value: 180, maxHp: 34, mass: 9, halfExtents: new THREE.Vector3(0.26, 0.16, 0.19), extraDebris: 'glass' };
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.36), assets.woodMat);
       box.position.y = 0.09;
       g.add(box);
@@ -387,7 +363,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'ceramic_vase': {
-      meta = { ...meta, nameEs: 'Jarrón de Porcelana', nameEn: 'Ceramic Vase', material: 'ceramic', value: 240, maxHp: 20, mass: 4.5, halfExtents: new THREE.Vector3(0.14, 0.26, 0.14) };
       const pts = [
         new THREE.Vector2(0.0, 0.0),
         new THREE.Vector2(0.09, 0.0),
@@ -404,7 +379,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'plate_stack': {
-      meta = { ...meta, nameEs: 'Pila de Platos', nameEn: 'Plate Stack', material: 'ceramic', value: 140, maxHp: 16, mass: 3.5, halfExtents: new THREE.Vector3(0.16, 0.11, 0.16) };
       for (let i = 0; i < 6; i++) {
         const plate = new THREE.Mesh(
           new THREE.CylinderGeometry(0.155, 0.11, 0.026, 16),
@@ -417,7 +391,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'coffee_mug': {
-      meta = { ...meta, nameEs: 'Taza de Café', nameEn: 'Coffee Mug', material: 'ceramic', value: 28, maxHp: 8, mass: 0.45, halfExtents: new THREE.Vector3(0.06, 0.06, 0.06) };
       const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.105, 14), variant % 2 === 0 ? assets.plasticLightMat : assets.redMat);
       mug.position.y = 0.052;
       const coffee = new THREE.Mesh(new THREE.CircleGeometry(0.041, 12), new THREE.MeshStandardMaterial({ color: '#3b2414', roughness: 0.1 }));
@@ -431,7 +404,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'arcade_cabinet': {
-      meta = { ...meta, nameEs: 'Máquina Arcade', nameEn: 'Arcade Cabinet', material: 'electronics', value: 950, maxHp: 78, mass: 58, liftable: false, halfExtents: new THREE.Vector3(0.42, 0.92, 0.4) };
       screenVariant = 3;
       screenMat = new THREE.MeshStandardMaterial({
         map: assets.screens[3],
@@ -477,7 +449,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'acoustic_guitar': {
-      meta = { ...meta, nameEs: 'Guitarra Acústica', nameEn: 'Acoustic Guitar', material: 'wood', value: 420, maxHp: 22, mass: 3.2, halfExtents: new THREE.Vector3(0.22, 0.56, 0.14) };
       const bodyGroup = new THREE.Group();
       const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.1, 18), assets.woodMat);
       lower.rotation.x = Math.PI / 2;
@@ -500,7 +471,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'water_cooler': {
-      meta = { ...meta, nameEs: 'Dispensador de Agua', nameEn: 'Water Cooler', material: 'glass', value: 290, maxHp: 34, mass: 18, halfExtents: new THREE.Vector3(0.2, 0.65, 0.2), extraDebris: 'water' };
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.94, 0.36), assets.plasticLightMat);
       body.position.y = 0.47;
       const front = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.04), assets.darkMetalMat);
@@ -518,7 +488,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'pressurized_canister': {
-      meta = { ...meta, nameEs: 'Cilindro CO₂ Explosivo', nameEn: 'Pressurized CO₂ Canister', material: 'metal', value: 210, maxHp: 14, mass: 11, halfExtents: new THREE.Vector3(0.16, 0.42, 0.16), explosive: true };
       const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.66, 18), assets.redMat);
       cyl.position.y = 0.33;
       const dome = new THREE.Mesh(new THREE.SphereGeometry(0.145, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), assets.redMat);
@@ -535,7 +504,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'hanging_lamp': {
-      meta = { ...meta, nameEs: 'Lámpara Industrial', nameEn: 'Hanging Lamp', material: 'glass', value: 195, maxHp: 14, mass: 3.5, liftable: false, hanging: true, halfExtents: new THREE.Vector3(0.28, 0.28, 0.28) };
       const shade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.26, 18, 1, true), assets.inkMat);
       shade.material.side = THREE.DoubleSide;
       shade.position.y = 0;
@@ -551,7 +519,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'framed_kpi_art': {
-      meta = { ...meta, nameEs: 'Cuadro Corporativo', nameEn: 'Framed Wall Art', material: 'glass', value: 175, maxHp: 16, mass: 4, liftable: false, wallMounted: true, halfExtents: new THREE.Vector3(0.54, 0.72, 0.08) };
       const frame = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.4, 0.07), assets.darkMetalMat);
       const art = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 1.28), new THREE.MeshStandardMaterial({ map: assets.posterTex[variant % 2], roughness: 0.45 }));
       art.position.z = 0.038;
@@ -563,7 +530,6 @@ export function createProp(type, opts = {}) {
     }
 
     case 'bar_stool': {
-      meta = { ...meta, nameEs: 'Banco de Acero', nameEn: 'Steel Bar Stool', material: 'metal', value: 145, maxHp: 50, mass: 6.5, halfExtents: new THREE.Vector3(0.22, 0.36, 0.22) };
       const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 16), variant % 2 === 0 ? assets.redMat : assets.inkMat);
       seat.position.y = 0.68;
       for (let i = 0; i < 4; i++) {
@@ -582,7 +548,7 @@ export function createProp(type, opts = {}) {
     }
 
     default: {
-      const res = buildRealOfficeProp(type, g, meta, variant, seedText, (w, h, x, y, z, ry) => {
+      const res = buildRealOfficeProp(type, g, variant, seedText, (w, h, x, y, z, ry) => {
         crackMeshes.push(addCrackPlane(g, w, h, x, y, z, ry, assets.crackTex));
       });
       if (res.handled && res.onCrackScreen) {
@@ -593,42 +559,21 @@ export function createProp(type, opts = {}) {
   }
 
   mergeGroupMeshes(g);
-  enableShadows(g, meta);
-  const prop = {
-    id: propIdSeq++,
-    ...meta,
-    hp: meta.maxHp,
-    mesh: g,
-    destroyed: false,
-    hissing: false,
-    hissTimer: 0,
-    vel: new THREE.Vector3(),
-    angVel: new THREE.Vector3(),
-    grounded: !meta.hanging && !meta.wallMounted,
-    supportedBy: null,
-    spawnPos: new THREE.Vector3(),
-    updateVisualDamage(ratio) {
-      if (ratio < 0.72) {
-        crackMeshes.forEach((m) => { m.visible = true; });
-        if (onRealCrackScreen) {
-          onRealCrackScreen();
-        } else if (screenMat) {
-          const crackedTex = assets.getCrackedScreen(screenVariant);
-          screenMat.map = crackedTex;
-          screenMat.emissiveMap = crackedTex;
-          screenMat.emissiveIntensity = 0.22;
-          screenMat.needsUpdate = true;
-        }
-      }
-    },
-    getStateLabel() {
-      if (this.destroyed) return 'destroyed';
-      if (this.hp < this.maxHp * 0.85) return 'damaged';
-      return 'intact';
-    },
+  enableShadows(g, prop);
+  prop.updateVisualDamage = (ratio) => {
+    if (ratio >= 0.72) return;
+    crackMeshes.forEach((m) => { m.visible = true; });
+    if (onRealCrackScreen) {
+      onRealCrackScreen();
+    } else if (screenMat) {
+      const crackedTex = assets.getCrackedScreen(screenVariant);
+      screenMat.map = crackedTex;
+      screenMat.emissiveMap = crackedTex;
+      screenMat.emissiveIntensity = 0.22;
+      screenMat.needsUpdate = true;
+    }
   };
-
-  g.userData.propId = prop.id;
-  g.traverse((c) => { c.userData.propId = prop.id; });
-  return prop;
+  prop.getStateLabel = () => prop.destroyed ? 'destroyed' : prop.hp < prop.maxHp * 0.85 ? 'damaged' : 'intact';
+  g.traverse((child) => { child.userData.propId = prop.id; });
+  return g;
 }

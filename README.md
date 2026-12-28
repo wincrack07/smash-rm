@@ -8,7 +8,7 @@
 <p align="center">
   <img alt="Three.js WebGL2 engine" src="https://img.shields.io/badge/engine-Three.js%20%C2%B7%20WebGL2-d2ff47?style=flat-square&labelColor=092922">
   <img alt="Single HTML bundle with zero CDNs" src="https://img.shields.io/badge/bundle-single%20HTML%20%C2%B7%200%20CDNs-fcfcf9?style=flat-square&labelColor=092922">
-  <img alt="4 rooms and 20 multi-part 3D props" src="https://img.shields.io/badge/rooms-4%20rooms%20%C2%B7%2020%20props-f33919?style=flat-square&labelColor=092922">
+  <img alt="5 rooms and 37 prop types" src="https://img.shields.io/badge/rooms-5%20rooms%20%C2%B7%2037%20props-f33919?style=flat-square&labelColor=092922">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-d2ff47?style=flat-square&labelColor=092922"></a>
 </p>
 
@@ -22,10 +22,21 @@
 
 ```bash
 git clone https://github.com/wincrack07/smash-rm.git
-cd smash-rm && npm install && npm run build
+cd smash-rm && npm ci && npm run build
 ```
 
-Then open **`dist/index.html`** directly in your browser (or double-click it — the entire game, Three.js, procedural textures, Web Audio synth, and `@fontsource` fonts are bundled inline into one offline file).
+Open **`dist/index.html`** for offline solo play. To play with friends, visit [smashroom.dev](https://smashroom.dev/) or run the local server described below.
+
+## Play online
+
+1. Choose a room and round type. Select **Create room**, pick **Versus** or **Co-op**, enter a nickname and choose your character.
+2. Share the invite link or six-character code. Up to six players can join, even mid-round. **Join with code** accepts the code or the link. Opening the link directly takes you to character selection.
+3. Switch characters in the lobby before the host starts. Volt, Glitch, Blaze, Luna, Echo and Rivet all have the same abilities. Press `V` for third person.
+4. The host starts the game. If they leave, another player becomes host. The room stays live while you use the menu, photo mode or map.
+
+In **Versus**, everyone starts with 100 HP. Score KOs with melee weapons, steel balls, thrown props and explosions. Respawn after 2.1 seconds with a 1.4-second shield that drops when you attack. Free ends at 5 KOs. In 60s or 100%, the most KOs wins when time runs out or all props are destroyed. Destruction value breaks ties. **Co-op** combines your destruction scores and disables friendly fire.
+
+![Six multiplayer characters](assets/operators.webp)
 
 > Editorial UI, Day / Neon Night duality, Photo Mode (`F`), and overhead Map Mode (`M`) take direct inspiration from [git.gp](https://www.git.gp/) — reimagined as a tactile 3D demolition lab with chain-reaction physics and instanced shards.
 
@@ -43,7 +54,7 @@ Then open **`dist/index.html`** directly in your browser (or double-click it —
 <td width="50%"><img src="assets/screen-night.png" alt="SMASH.RM Neon Night mode with cyan floor strips, glowing skyline, and forged sledgehammer"></td>
 </tr>
 <tr>
-<td><sub><b>Editorial landing.</b> Warm paper sheet, slanted fractured-tile wordmark, stress seed input, 4 room presets, and 3 game modes.</sub></td>
+<td><sub><b>Editorial landing.</b> Warm paper sheet, slanted fractured-tile wordmark, stress seed input, 5 room presets, and 3 game modes.</sub></td>
 <td><sub><b>Neon Night mode (<code>N</code>).</b> Reflective wet-concrete floor, cyan LED perimeter rails, procedural PMREM reflections, and the forged sledgehammer.</sub></td>
 </tr>
 <tr>
@@ -64,15 +75,15 @@ SMASH.RM is a self-contained browser smashroom built for crisp game feel, high f
 
 |   |   |
 |---|---|
-| **4 curated rooms** | *Corporate Office*, *Glass Bar*, *Arcade Lounge*, and *Chaos Vault* — deterministically seeded by any stress label you type (`#MONDAY`, `#DEPLOY`). |
-| **20 multi-part 3D props** | Composite meshes (never plain boxes): dual ultrawide & CRT monitors that swap to cracked screens on impact, RGB PC towers, printers that burst fluttering pages, mechanical keyboards that scatter keycaps, `LatheGeometry` bottles & vases, glass walls, arcades, guitars, water coolers, hanging lamps, and explosive CO₂ canisters. |
+| **5 rooms** | *Boring Dev Office*, *Corporate Office*, *Glass Bar*, *Arcade Lounge*, and *Chaos Vault* — deterministically seeded by any stress label you type (`#MONDAY`, `#DEPLOY`). |
+| **37 types of 3D props** | Composite meshes (never plain boxes): dual ultrawide & CRT monitors that swap to cracked screens on impact, RGB PC towers, printers that burst fluttering pages, mechanical keyboards that scatter keycaps, `LatheGeometry` bottles & vases, glass walls, arcades, guitars, water coolers, hanging lamps, and explosive CO₂ canisters. |
 | **Chain-reaction physics** | Shatter a glass table or shelf to drop everything resting on it; smash red CO₂ canisters to trigger a hissing fuse and a radial blast wave that wipes the cluster. |
 | **Instanced debris pools** | Persistent `InstancedMesh` pools for glass shards, wood splinters, ceramic chunks, tech bits, aerodynamic fluttering paper, additive sparks, dust puffs, and floor scorch/water decals. |
 | **Day & Neon Night (`N`)** | Instant swap between daylight skylight shafts and dusk neon cyan rails with procedural `PMREMGenerator` floor reflections and glowing city towers outside. |
 | **Photo Mode (`F`)** | Freeze the scene mid-explosion, orbit freely around the red-helmeted operator, jump across *Action / Front / Detail / Wide* presets, and save a PNG straight from WebGL. |
 | **Room Map (`M`)** | Strips the ceiling for a top-down tactical view showing every remaining intact prop, material, value, and damage state on hover. |
 | **Procedural Web Audio** | Zero external MP3s — synthesized material foley for glass cascades, ceramic snaps, electrical zaps, metallic clangs, CO₂ hiss, explosions, and a combo-reactive industrial pulse. |
-| **Single-file bundle** | `scripts/build.mjs` compiles Three.js, CSS, JS, and base64-inlined `@fontsource` fonts (`Anton`, `Instrument Sans`, `IBM Plex Mono`) into a single ~751 KB HTML file with **0 external URLs**. |
+| **Single-file bundle** | `scripts/build.mjs` compiles Three.js, CSS, JS, and base64-inlined `@fontsource` fonts (`Anton`, `Instrument Sans`, `IBM Plex Mono`) into a single HTML file under 1 MB with **0 external URLs**. |
 
 ---
 
@@ -83,7 +94,7 @@ SMASH.RM is a self-contained browser smashroom built for crisp game feel, high f
 flowchart TB
   subgraph setup [" "]
     direction LR
-    A([1 · Seed + Room<br/>PRNG layout · 20 props]) --> B([2 · Equip & Aim<br/>1–4 weapons · hybrid raycast]) --> C{{3 · Charge or Throw<br/>lime ring = crit · R-click ball}}
+    A([1 · Seed + Room<br/>PRNG layout · 5 rooms]) --> B([2 · Equip & Aim<br/>1–4 weapons · hybrid raycast]) --> C{{3 · Charge or Throw<br/>lime ring = crit · R-click ball}}
   end
   subgraph chaos [" "]
     direction LR
@@ -110,6 +121,7 @@ flowchart TB
 
 | Room | Vibe & signature setpieces |
 |---|---|
+| **Boring Dev Office** | Workstations, monitors, a POS kiosk, skyline views and five coworkers you can name. |
 | **Corporate Office** | Executive glass desk, dual ultrawide monitors (`HTTP 500` / `-98.4%`), cubicles with glass partitions, printers, water cooler, and wall KPI posters labeled with your seed. |
 | **Glass Bar** | Central pyramid of glass bottles on tempered glass, three loaded industrial shelves, porcelain vases, plate stacks, wine crates, and twin CO₂ canisters. |
 | **Arcade Lounge** | Three lit `SMASH GP` arcade cabinets, stacked retro CRT TVs, acoustic guitars, RGB PC towers, glass dividers, and overhead caged lamps. |
@@ -155,12 +167,16 @@ Touch devices automatically get translucent glass action pads (`SMASH` / `THROW`
 ```text
 smash-rm/
 ├── assets/                 # Light/dark SVG banners & verified screenshots
-├── dist/index.html         # Ready-to-play single-file offline build (~751 KB)
+├── dist/index.html         # Ready-to-play single-file offline build (under 1 MB)
 ├── scripts/build.mjs       # esbuild IIFE bundler + base64 @fontsource inliner
+├── worker/                 # WebSockets, room state and combat
+├── tests/                  # Physics and game rules
 └── src/
+    ├── multiplayer/        # Connection, avatars, lobby and leaderboard
+    ├── characters/         # Coworkers and playable characters
     ├── engine/             # WebGL2 scene, Day/Night PMREM lighting & PBR canvas textures
-    ├── props/              # 20 multi-part 3D prop archetypes & crack damage states
-    ├── rooms/              # Seeded PRNG layouts for all 4 rooms + supply crate drops
+    ├── props/              # 37 multi-part 3D prop archetypes & crack damage states
+    ├── rooms/              # Seeded PRNG layouts for all 5 rooms + supply crate drops
     ├── physics/            # InstancedMesh debris pools & vertical/blast chain reactions
     ├── weapons/            # 4 viewmodel/3rd-person weapons, slash trail & operator rig
     ├── audio/              # Procedural Web Audio API foley & combo-reactive pulse
@@ -172,8 +188,22 @@ smash-rm/
 ```
 
 ```bash
-npm install
+npm ci
 npm run build   # outputs dist/index.html and verifies 0 external URLs
 ```
+
+### Local server and tests
+
+Use Node.js 22. After building, run `npm run dev` and open the local URL in two tabs. Rebuild after editing the client. A Cloudflare Durable Object for each code handles physics, damage, timing and scoring. Empty rooms expire after 90 seconds.
+
+```bash
+npm test
+# With the local Worker running in another terminal
+npm run test:rooms -- http://127.0.0.1:8787
+npx playwright install --with-deps chromium
+npm run test:browser -- http://127.0.0.1:8787
+```
+
+After editing the models, run `npm run render:operators` to refresh the portraits before building. GitHub Actions runs the game rules tests, builds and deploys `main` using the Cloudflare CLI.
 
 <p align="center"><sub>MIT License · Built with Three.js, esbuild, and @fontsource · Inspired by <a href="https://www.git.gp/">git.gp</a></sub></p>
