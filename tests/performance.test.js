@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { createAutoQuality } from '../src/engine/autoQuality.js';
-import { createFastLighting } from '../src/engine/fastLighting.js';
+import { createAutoQuality, renderRatio } from '../src/engine/autoQuality.js';
+import { rotateView } from '../src/input/mouseLook.js';
 import { InstancedPool } from '../src/physics/debrisSystem.js';
 import { mergeGroupMeshes } from '../src/utils/meshOptimize.js';
 import { createPropInstances } from '../src/props/propInstances.js';
 import { slidePastRivals } from '../src/multiplayer/avatars.js';
-import { POSE_INTERVAL_MS } from '../src/multiplayer/protocol.js';
+import { MAX_PITCH, POSE_INTERVAL_MS } from '../src/multiplayer/protocol.js';
 
 test('automatic resolution ignores isolated stalls, drops under load and recovers gradually', () => {
   const quality = createAutoQuality();
@@ -19,17 +19,17 @@ test('automatic resolution ignores isolated stalls, drops under load and recover
     feed(30, 1 / 60);
   }
   assert.equal(quality.scale, 1);
-  feed(12, 1 / 30);
-  assert.ok(quality.scale < 1);
+  feed(24, 1 / 30);
+  assert.equal(quality.scale, 0.94);
   feed(100, 0.1);
-  assert.equal(quality.scale, 0.56);
+  assert.equal(quality.scale, 0.88);
   feed(120, 1 / 60);
-  assert.equal(quality.scale, 0.56);
+  assert.equal(quality.scale, 0.88);
   feed(200, 1 / 60);
-  assert.equal(quality.scale, 0.7);
+  assert.equal(quality.scale, 0.94);
   feed(2000, 1 / 60);
   assert.equal(quality.scale, 1);
-  feed(15, 1 / 30);
+  feed(24, 1 / 30);
   quality.reset();
   assert.equal(quality.scale, 1);
 });
@@ -107,7 +107,7 @@ test('batching indexed and non-indexed pieces keeps local bounds, colors and ind
   const root = new THREE.Group();
   root.position.x = 5;
   const box = new THREE.BoxGeometry();
-  const red = new THREE.MeshStandardMaterial({ color: 0xff0000 });
+  const red = new THREE.MeshStandardMaterial({ color: 0xff0000, metalness: 0.75, roughness: 0.25 });
   const green = new THREE.MeshStandardMaterial({ color: 0x00ff00 });
   const left = new THREE.Mesh(box, red);
   const right = new THREE.Mesh(box.toNonIndexed(), green);
@@ -127,29 +127,40 @@ test('batching indexed and non-indexed pieces keeps local bounds, colors and ind
   const colors = batch.geometry.getAttribute('color');
   assert.deepEqual([...colors.array.slice(0, 3)], [1, 0, 0]);
   assert.deepEqual([...colors.array.slice(-3)], [0, 1, 0]);
+  const surface = batch.geometry.getAttribute('surface');
+  assert.deepEqual([...surface.array.slice(0, 2)], [0.25, 0.75]);
+  assert.deepEqual([...surface.array.slice(-2)], [1, 0]);
   assert.equal(box.index.count, 36);
 });
 
-test('fast lighting reuses shaders across impacts and returns editable materials after drawing', () => {
-  const lighting = createFastLighting();
-  const scene = new THREE.Scene();
-  const source = new THREE.MeshStandardMaterial({ map: new THREE.Texture() });
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), source);
-  scene.add(mesh);
-  let shader;
-  lighting.render({ render() { shader = mesh.material; } }, scene);
-  assert.ok(shader.isShaderMaterial);
-  assert.equal(mesh.material, source);
-  const flash = new THREE.PointLight(0xff0000, 3);
-  lighting.flash(flash);
-  source.map = new THREE.Texture();
-  assert.throws(() => lighting.render({ render() {
-    assert.equal(mesh.material, shader);
-    assert.equal(shader.uniforms.surfaceMap.value, source.map);
-    assert.ok(shader.uniforms.flashColor.value.r > 0);
-    throw new Error('draw interrupted');
-  } }, scene), /draw interrupted/);
-  assert.equal(mesh.material, source);
+test('Auto keeps desktop detail under load and bounds high-DPI buffers', () => {
+  const ratio = (mode, scale) => renderRatio(mode, 1920, 1080, 1, false, scale);
+  assert.equal(ratio('auto'), 1);
+  assert.ok(ratio('auto', 0.88) > ratio('low'));
+  assert.equal(ratio('high', 0.88), 1);
+  assert.ok(renderRatio('high', 1280, 720, 2, false) > 1.5);
+  for (const [mode, mobile, max] of [['auto', true, 1250000], ['auto', false, 2900000], ['high', false, 5300000]]) {
+    const pixels = 3840 * 2160 * renderRatio(mode, 3840, 2160, 2, mobile) ** 2;
+    assert.ok(pixels <= max + 1);
+  }
+});
+
+test('mouse look uses relative distance, keeps both axes consistent and prevents flips', () => {
+  const pose = () => ({ mouseSensitivity: 1, yaw: 0, pitch: 0 });
+  const a = pose(), b = pose();
+  rotateView(a, 100, -100);
+  assert.ok(a.yaw < 0 && a.pitch > 0);
+  assert.equal(a.yaw, -a.pitch);
+  for (let i = 0; i < 20; i++) rotateView(b, 5, -5);
+  assert.ok(Math.abs(b.yaw - a.yaw) < 1e-10 && Math.abs(b.pitch - a.pitch) < 1e-10);
+  a.mouseSensitivity = 0.5;
+  rotateView(a, -200, 200);
+  assert.equal(a.yaw, 0);
+  assert.equal(a.pitch, 0);
+  rotateView(a, 0, 8000);
+  assert.equal(a.pitch, -MAX_PITCH);
+  rotateView(a, 0, -16000);
+  assert.equal(a.pitch, MAX_PITCH);
 });
 
 test('expired sparks and dust leave the draw range without losing a live particle', () => {
@@ -198,6 +209,7 @@ test('batched props retain independent transforms, breakage, visibility and dama
     mesh.position.set(i - 1, 0, -6);
     const body = new THREE.Mesh(new THREE.BoxGeometry(i === 3 ? 2 : 1), mat);
     body.position.y = 0.4;
+    body.castShadow = true;
     const crack = new THREE.Mesh(new THREE.PlaneGeometry(), mat);
     crack.visible = false;
     mesh.add(body, crack);
@@ -231,12 +243,29 @@ test('batched props retain independent transforms, breakage, visibility and dama
   batch.getMatrixAt(0, matrix);
   assert.equal(matrix.elements[12], 0.5);
   assert.equal(matrix.elements[0], -1);
+  renderer.shadowMap.enabled = true;
+  draw();
+  const shadows = scene.children.find(m => m.userData.shadowOnly);
+  assert.equal(shadows.count, 2);
+  assert.equal(batch.count, 1, 'offscreen casters stay out of the main pass');
+  const shadowVersion = shadows.instanceMatrix.version;
   camera.rotation.y = Math.PI;
   draw();
   assert.equal(batch.count, 1);
   batch.getMatrixAt(0, matrix);
   assert.equal(matrix.elements[14], 6);
+  assert.equal(shadows.instanceMatrix.version, shadowVersion, 'turning alone does not invalidate the light');
+  props[1].destroyed = true;
+  draw();
+  assert.equal(shadows.count, 1);
+  shadows.getMatrixAt(0, matrix);
+  assert.equal(matrix.elements[14], 6);
+  assert.ok(shadows.instanceMatrix.version > shadowVersion, 'a broken prop no longer casts a shadow');
+  renderer.shadowMap.enabled = false;
+  draw();
+  assert.equal(shadows.count, 0);
   dispose();
+  assert.ok(!scene.children.includes(shadows));
   assert.ok(!scene.children.includes(batch));
   assert.equal(scene.onBeforeRender, originalHook);
   assert.ok(props[1].body.visible);

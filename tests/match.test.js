@@ -6,7 +6,7 @@ import { buildRoomLayout } from '../src/rooms/roomLayouts.js';
 import { createSimulation } from '../src/physics/simulation.js';
 import { ROOM_PRESETS } from '../src/utils/i18n.js';
 import {
-  COUNTDOWN_MS, KO_TARGET, MAX_DROPS, MAX_PLAYERS, OPERATORS, RESPAWN_MS, ROUND_MS, SHIELD_MS,
+  COUNTDOWN_MS, KO_TARGET, MAX_DROPS, MAX_PITCH, MAX_PLAYERS, OPERATORS, RESPAWN_MS, ROUND_MS, SHIELD_MS,
   normalizeCode, rankPlayers, validCode,
 } from '../src/multiplayer/protocol.js';
 
@@ -84,6 +84,16 @@ test('seats, unique names, private resume data, character changes and host trans
   assert.equal(m.action(guest, { type: 'start', round: 0 }, start), 'start');
   assert.equal(m.action(guest, { type: 'operator', round: 1, operator: 'echo' }, start), undefined);
   assert.equal(guest.operator, 'luna');
+});
+
+test('the room accepts steep FPS aim in both directions without flipping over', () => {
+  const { a, act } = game();
+  let now = start;
+  for (const pitch of [1.3, -1.3, 2, -2]) {
+    assert.equal(act(a, 'move', now, { pose: [a.x, a.z, 0, pitch, 'bat'] }), 'move');
+    assert.equal(a.pitch, Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch)));
+    now += 50;
+  }
 });
 
 test('countdown, match clock, stale rounds, rematch and frozen results', () => {

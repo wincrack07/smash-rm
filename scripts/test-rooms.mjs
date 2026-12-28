@@ -74,7 +74,11 @@ try {
   const late = connect(code, 'Gamma');
   const c = await late.take('welcome');
   assert.ok(broken.every((id) => c.state.props[id - 1][1] === 0));
-  assert.equal(c.state.players[0].score, hit.players[0].score);
+  // Falling objects can score again while Gamma's socket is opening.
+  // Compare the exact same join event as seen by the host and the newcomer.
+  const atJoin = await host.take('roster', (m) => m.players.some((p) => p.id === c.self));
+  assert.deepEqual(c.state.players, atJoin.players);
+  assert.ok(c.state.players[0].score >= hit.players[0].score);
   assert.ok(!other.inbox.length);
   console.log('OK · motion, credited destruction, identical frames and late join');
   guest.ws.close(4001);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createMouseLook } from './input/mouseLook.js';
 import { createMultiplayer } from './multiplayer/client.js';
 import { createRoomEnvironment, ROOM_W, ROOM_D } from './engine/sceneSetup.js';
 import { buildRoomLayout, spawnSupplyDrop } from './rooms/roomLayouts.js';
@@ -12,6 +13,8 @@ import { createOfficeCharacters, CHARACTER_DEFS, saveCharacterNames } from './ch
 
 const STORAGE_KEY = 'smash_rm_records_v1';
 const SETTINGS_KEY = 'smash_rm_settings_v1';
+const finePointer = window.matchMedia('(pointer: fine)').matches;
+let touchPreference;
 
 // Core state
 const state = {
@@ -29,11 +32,9 @@ const state = {
   yaw: 0,
   pitch: -0.06,
   playerPos: new THREE.Vector3(0, 1.62, 3.6),
-  aimX: window.innerWidth * 0.5,
-  aimY: window.innerHeight * 0.5,
-  cursorOnCanvas: false,
-  pointerLocked: false,
-  isTouch: Boolean('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia?.('(pointer: coarse)')?.matches || window.matchMedia?.('(any-pointer: coarse)')?.matches),
+  mouseSensitivity: 1,
+  isTouch: window.matchMedia('(pointer: coarse)').matches ||
+    (!finePointer && navigator.maxTouchPoints > 0),
   combo: 0,
   comboTimer: 0,
   bestCombo: 0,
@@ -68,7 +69,14 @@ try {
   if (typeof saved.music === 'boolean') state.music = saved.music;
   if (typeof saved.night === 'boolean') state.night = saved.night;
   if (typeof saved.reducedMotion === 'boolean') state.reducedMotion = saved.reducedMotion;
-  if (typeof saved.isTouch === 'boolean') state.isTouch = saved.isTouch;
+  if (Number.isFinite(saved.mouseSensitivity)) state.mouseSensitivity = Math.max(0.25, Math.min(2.5, saved.mouseSensitivity));
+  // Older builds persisted automatic touch detection. On touch-screen
+  // laptops this could permanently disable mouse look even with a mouse.
+  if (typeof saved.touchPreference === 'boolean') touchPreference = saved.touchPreference;
+  else if (typeof saved.isTouch === 'boolean' && !(finePointer && navigator.maxTouchPoints)) {
+    touchPreference = saved.isTouch;
+  }
+  if (touchPreference !== undefined) state.isTouch = touchPreference;
   if (['auto', 'high', 'low'].includes(saved.graphics)) state.graphics = saved.graphics;
 } catch {}
 
@@ -85,12 +93,17 @@ const toastEl = $('toast');
 
 // Subsystems
 const env = createRoomEnvironment(canvas3d, state.seed, state.graphics, state.night);
-const { scene, camera, renderer, ceilingGroup } = env;
+const { scene, camera } = env;
 const debris = createDebrisSystem(scene);
 const sound = createSoundEngine();
 const hud = createHudCanvas(canvasHud);
 const weapons = createWeaponSystem(scene, camera);
 const characters = createOfficeCharacters(scene);
+const mouseLook = createMouseLook(canvas3d, state, {
+  pause: () => setScreen('paused'),
+  cancelCharge: () => weapons.cancelCharge(),
+  copy: () => COPY[state.lang],
+});
 scene.add(camera);
 
 sound.setSoundEnabled(state.sound);
@@ -110,7 +123,10 @@ function haptic(pattern) {
 }
 
 function syncTouchMode(forceTouch = false) {
-  if (forceTouch && !state.isTouch) state.isTouch = true;
+  if (forceTouch && !state.isTouch) {
+    state.isTouch = true;
+    mouseLook.release();
+  }
   document.body.classList.toggle('touch-mode', state.isTouch);
   const t = COPY[state.lang];
   const pd = $('photo-drag');
@@ -124,6 +140,11 @@ function syncTouchMode(forceTouch = false) {
 }
 
 window.addEventListener('touchstart', () => syncTouchMode(true), { passive: true, once: true });
+window.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' || !state.isTouch || !finePointer || touchPreference) return;
+  state.isTouch = false;
+  syncTouchMode();
+}, true);
 
 function saveSettings() {
   try {
@@ -133,8 +154,9 @@ function saveSettings() {
       music: state.music,
       night: state.night,
       reducedMotion: state.reducedMotion,
-      isTouch: state.isTouch,
+      touchPreference,
       graphics: state.graphics,
+      mouseSensitivity: state.mouseSensitivity,
     }));
   } catch {}
 }
@@ -246,17 +268,8 @@ function prepareRoom(presetId, seed) {
 
 function warmRoom(presetId, seed) {
   prepareRoom(presetId, seed);
-  // Initialize materials and upload textures while people are sharing their
-  // code. A one-pixel scissor avoids drawing a full frame behind the lobby.
-  const waiting = preparedRoom;
-  const ready = state.graphics === 'high' ? renderer.compileAsync(scene, camera) : Promise.resolve();
-  ready.then(() => {
-    if (preparedRoom !== waiting || !multiplayer.active || state.screen !== 'landing') return;
-    renderer.setScissor(0, 0, 1, 1);
-    renderer.setScissorTest(true);
-    try { env.render(destruction.props); }
-    finally { renderer.setScissorTest(false); }
-  }).catch((error) => console.warn('Room preloading skipped', error));
+  // Warm textures, geometry and the light's depth map behind the lobby.
+  env.render(destruction.props, true);
 }
 
 function loadRoom(presetId, seedText) {
@@ -278,8 +291,6 @@ function loadRoom(presetId, seedText) {
     state.yaw = 0;
     state.pitch = -0.05;
   }
-  state.aimX = window.innerWidth * 0.5;
-  state.aimY = window.innerHeight * 0.5;
   state.combo = 0;
   state.comboTimer = 0;
   state.bestCombo = 0;
@@ -414,6 +425,13 @@ function applyCopy() {
   $('map-resume-btn').textContent = `▶ ${t.resume}`;
   $('photo-save-btn').textContent = `↓ ${t.saveShot}`;
   $('how-title').textContent = t.howTitle;
+  mouseLook.updateHint();
+  $('how-keys-desktop').innerHTML = t.howDesktopRows.map(([label, ...keys]) =>
+    '<div class="key-row"><span>' + label + '</span><span class="keys">' +
+    keys.map(key => '<kbd>' + key + '</kbd>').join('') + '</span></div>').join('');
+  $('lbl-sensitivity').textContent = t.sensitivity;
+  $('sensitivity').value = Math.round(state.mouseSensitivity * 100);
+  $('sensitivity-value').textContent = $('sensitivity').value + '%';
   const howMob = $('how-keys-mobile');
   if (howMob) {
     howMob.innerHTML = t.howMobileRows.map(([lbl, key]) => `<div class="key-row"><span>${lbl}</span><span class="keys"><kbd>${key}</kbd></span></div>`).join('');
@@ -456,6 +474,7 @@ function applyCopy() {
 }
 
 function openCharactersModal() {
+  if (state.screen === 'playing') setScreen('paused');
   const list = $('chars-list');
   const current = characters.getNames();
   list.innerHTML = '';
@@ -484,7 +503,7 @@ function setScreen(next) {
   resetTouchInteractions();
   keys.clear();
   weapons.cancelCharge();
-  if (next !== 'playing' && document.pointerLockElement) document.exitPointerLock();
+  if (next !== 'playing') mouseLook.release();
   if (next === 'invoice' || next === 'landing') {
     $('modal-settings').classList.remove('open');
     $('modal-characters').classList.remove('open');
@@ -501,6 +520,7 @@ function setScreen(next) {
   mapTooltipEl.style.display = 'none';
   $('modal-pause').classList.toggle('open', next === 'paused');
   $('modal-invoice').classList.toggle('open', next === 'invoice');
+  if (next === 'playing') mouseLook.enter();
 
   if (next === 'photo') {
     const t = COPY[state.lang];
@@ -626,7 +646,7 @@ function furyEffects() {
   showToast(COPY[state.lang].furyActive);
 }
 
-// Compute aim ray directly from reticle coordinates (center-locked in pointer lock, TP, or touch mode!)
+// The reticle stays centered in every gameplay camera. The map uses a free cursor.
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const camDir = new THREE.Vector3();
@@ -666,11 +686,7 @@ function actionRay() {
 }
 
 function getAimRay() {
-  if (state.pointerLocked || state.cameraMode !== 0 || state.isTouch) {
-    ndc.set(0, 0);
-  } else {
-    ndc.set((state.aimX / window.innerWidth) * 2 - 1, -(state.aimY / window.innerHeight) * 2 + 1);
-  }
+  ndc.set(0, 0);
   raycaster.setFromCamera(ndc, camera);
   return raycaster.ray;
 }
@@ -808,19 +824,22 @@ window.addEventListener('blur', () => {
   weapons.cancelCharge();
 });
 window.addEventListener('keydown', (e) => {
-  if ($('room-dialog').open || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if ($('room-dialog').open) return;
   const k = e.key.toLowerCase();
-  keys.add(k);
-
   if (k === 'escape' || k === 'p') {
-    if ($('modal-how').classList.contains('open')) { $('modal-how').classList.remove('open'); return; }
-    if ($('modal-settings').classList.contains('open')) { $('modal-settings').classList.remove('open'); return; }
-    if ($('modal-characters').classList.contains('open')) { $('modal-characters').classList.remove('open'); return; }
+    if (e.repeat || (k === 'p' && e.target.matches?.('input,select,textarea'))) return;
+    for (const id of ['modal-how', 'modal-settings', 'modal-characters']) {
+      if ($(id).classList.contains('open')) { $(id).classList.remove('open'); return; }
+    }
     if (state.screen === 'playing') setScreen('paused');
     else if (state.screen === 'paused' || state.screen === 'photo' || state.screen === 'map') setScreen('playing');
     return;
   }
-  if (state.screen === 'landing' || state.screen === 'invoice' || e.repeat) return;
+  if (e.target.matches?.('input,select,textarea') || state.screen === 'landing' || state.screen === 'invoice' ||
+      state.screen === 'paused') return;
+  keys.add(k);
+  if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+  if (e.repeat) return;
 
   if (k === 'f') {
     setScreen(state.screen === 'photo' ? 'playing' : 'photo');
@@ -855,7 +874,7 @@ window.addEventListener('keydown', (e) => {
       loadRoom(state.roomId, state.seed);
       showToast(state.lang === 'en' ? 'Room reset' : 'Cuarto reiniciado');
     } else if (k === 'l') {
-      try { canvas3d.requestPointerLock?.()?.catch?.(() => {}); } catch {}
+      mouseLook.request();
     } else if (k === ' ') {
       e.preventDefault();
       if (!e.repeat) startCharge();
@@ -871,22 +890,8 @@ window.addEventListener('keyup', (e) => {
   }
 });
 
-document.addEventListener('pointerlockchange', () => {
-  state.pointerLocked = document.pointerLockElement === canvas3d;
-  if (state.pointerLocked) {
-    state.aimX = window.innerWidth * 0.5;
-    state.aimY = window.innerHeight * 0.5;
-  }
-});
-
 // Mouse / touch interaction on 3D canvas
 canvas3d.addEventListener('contextmenu', (e) => e.preventDefault());
-canvas3d.addEventListener('pointerenter', (e) => {
-  if (e.pointerType !== 'touch') state.cursorOnCanvas = true;
-});
-canvas3d.addEventListener('pointerleave', (e) => {
-  if (e.pointerType !== 'touch') state.cursorOnCanvas = false;
-});
 
 function getPinchDistance() {
   const pts = Array.from(activeCanvasPointers.values());
@@ -948,17 +953,9 @@ canvas3d.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  state.cursorOnCanvas = true;
-  if (e.button === 2) {
-    orbit.dragging = true;
-    orbit.lastX = e.clientX;
-    orbit.lastY = e.clientY;
-    pickupOrThrow();
-  } else if (e.button === 0) {
-    state.aimX = state.pointerLocked ? window.innerWidth * 0.5 : e.clientX;
-    state.aimY = state.pointerLocked ? window.innerHeight * 0.5 : e.clientY;
-    startCharge();
-  }
+  if (mouseLook.begin(e)) return;
+  if (e.button === 2) pickupOrThrow();
+  else if (e.button === 0) startCharge();
 });
 
 window.addEventListener('pointermove', (e) => {
@@ -1011,21 +1008,7 @@ window.addEventListener('pointermove', (e) => {
     return;
   }
 
-  if (state.pointerLocked) {
-    state.yaw -= e.movementX * 0.0024;
-    state.pitch = Math.max(-0.85, Math.min(0.75, state.pitch - e.movementY * 0.002));
-  } else {
-    state.aimX = e.clientX;
-    state.aimY = e.clientY;
-    if (orbit.dragging) {
-      const dx = e.clientX - orbit.lastX;
-      const dy = e.clientY - orbit.lastY;
-      orbit.lastX = e.clientX;
-      orbit.lastY = e.clientY;
-      state.yaw -= dx * 0.0062;
-      state.pitch = Math.max(-0.8, Math.min(0.7, state.pitch - dy * 0.0048));
-    }
-  }
+  mouseLook.move(e);
 });
 
 function handleCanvasPointerEnd(e) {
@@ -1075,9 +1058,8 @@ function handleCanvasPointerEnd(e) {
     return;
   }
 
-  if (e.button === 2) {
-    orbit.dragging = false;
-  }
+  mouseLook.end(e);
+  if (e.type === 'pointercancel') return weapons.cancelCharge();
   if (e.button === 0 && state.screen === 'playing' && weapons.isCharging()) {
     performReleaseAttack();
   }
@@ -1086,7 +1068,17 @@ function handleCanvasPointerEnd(e) {
 window.addEventListener('pointerup', handleCanvasPointerEnd);
 window.addEventListener('pointercancel', handleCanvasPointerEnd);
 
+let lastWheel = -Infinity;
 canvas3d.addEventListener('wheel', (e) => {
+  if (state.screen === 'playing' && !state.isTouch && e.deltaY) {
+    e.preventDefault();
+    if (e.timeStamp - lastWheel < 140) return;
+    lastWheel = e.timeStamp;
+    const list = COPY[state.lang].weapons;
+    const i = list.findIndex((w) => w.id === weapons.getActiveId());
+    weapons.setWeapon(list[(i + Math.sign(e.deltaY) + list.length) % list.length].id);
+    renderChips();
+  }
   if (state.screen === 'photo' || state.screen === 'map') {
     e.preventDefault();
     orbit.radius = Math.max(1.5, Math.min(20, orbit.radius + e.deltaY * 0.01));
@@ -1315,9 +1307,15 @@ $('tog-motion').addEventListener('click', () => {
 });
 $('tog-touch').addEventListener('click', () => {
   state.isTouch = !state.isTouch;
+  touchPreference = state.isTouch;
   syncTouchMode(false);
   saveSettings();
   applyCopy();
+});
+$('sensitivity').addEventListener('input', (e) => {
+  state.mouseSensitivity = e.target.valueAsNumber / 100;
+  $('sensitivity-value').textContent = e.target.value + '%';
+  saveSettings();
 });
 $('sel-graphics').addEventListener('change', (e) => {
   state.graphics = e.target.value;
@@ -1452,17 +1450,10 @@ function loop(now) {
       }
     }
 
-    // Turn camera with Left/Right arrow keys or gentle horizontal mouse-edge steering (desktop only)
+    // Keyboard-only turning remains available alongside relative mouse look.
     const turnSpeed = 2.55;
     if (keys.has('arrowleft')) state.yaw += turnSpeed * dt;
     if (keys.has('arrowright')) state.yaw -= turnSpeed * dt;
-
-    if (!state.isTouch && !state.pointerLocked && !orbit.dragging && state.cursorOnCanvas && state.aimY > 88 && state.aimY < window.innerHeight - 92) {
-      const nx = (state.aimX / window.innerWidth) * 2 - 1;
-      if (Math.abs(nx) > 0.72) {
-        state.yaw -= Math.sign(nx) * (Math.abs(nx) - 0.72) * 3.0 * dt;
-      }
-    }
 
     // Movement (keyboard + left analog virtual joystick)
     tmpForward.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
@@ -1569,7 +1560,6 @@ function loop(now) {
     }
 
     const st = destruction.getStats();
-    const centerAim = state.pointerLocked || state.cameraMode !== 0 || state.isTouch;
     hud.render(dt, {
       screen: 'playing',
       copy: COPY[state.lang],
@@ -1589,8 +1579,8 @@ function loop(now) {
       fury: state.fury,
       furyActive: state.furyActive,
       furyTimeLeft: state.furyTimeLeft,
-      aimX: centerAim ? window.innerWidth * 0.5 : state.aimX,
-      aimY: centerAim ? window.innerHeight * 0.5 : state.aimY,
+      aimX: window.innerWidth * 0.5,
+      aimY: window.innerHeight * 0.5,
       charge,
       targetProp: state.targetProp,
       rival,

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   createGrafanaTvTexture,
   createRealMonitorTexture,
@@ -9,6 +10,7 @@ let cachedOfficeAssets = null;
 
 function getOfficeAssets(seedText) {
   if (cachedOfficeAssets && cachedOfficeAssets.seedText === seedText) return cachedOfficeAssets;
+  cachedOfficeAssets?.dispose();
   const screens = [];
   const screensCracked = new Array(5).fill(null);
   for (let i = 0; i < 5; i++) {
@@ -19,9 +21,14 @@ function getOfficeAssets(seedText) {
 
   cachedOfficeAssets = {
     seedText,
+    dispose() {
+      for (const t of [grafanaTex, grafanaCracked, this.aquamanTex, ...screens, ...screensCracked]) t?.dispose();
+    },
     whiteDeskMat: new THREE.MeshStandardMaterial({ color: '#f1f0ec', roughness: 0.42, metalness: 0.04 }),
     whiteMetalMat: new THREE.MeshStandardMaterial({ color: '#e6e6e2', roughness: 0.36, metalness: 0.42 }),
-    dividerMat: new THREE.MeshStandardMaterial({ color: '#a8abaa', roughness: 0.88, metalness: 0.02 }),
+    dividerMat: new THREE.MeshStandardMaterial({ color: '#759895', roughness: 0.88, metalness: 0.02 }),
+    pipingMat: new THREE.MeshStandardMaterial({ color: '#92e1c2', roughness: 0.44, metalness: 0.25 }),
+    shellMat: new THREE.MeshStandardMaterial({ color: '#394652', roughness: 0.38, metalness: 0.35 }),
     deskPadDarkMat: new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.82, metalness: 0.04 }),
     deskPadGrayMat: new THREE.MeshStandardMaterial({ color: '#8f9498', roughness: 0.85, metalness: 0.02 }),
     blackMeshMat: new THREE.MeshStandardMaterial({ color: '#212326', roughness: 0.78, metalness: 0.08 }),
@@ -68,7 +75,7 @@ export function buildRealOfficeProp(type, g, variant, seedText, addCrack) {
     case 'bench_desk_white': {
       // Double white office bench desk (2.8m x 1.35m) with central privacy divider, desk pads & mesh bin
 
-      const top = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.045, 1.35), a.whiteDeskMat);
+      const top = new THREE.Mesh(new RoundedBoxGeometry(2.8, 0.045, 1.35, 1, 0.009), a.whiteDeskMat);
       top.position.y = 0.737;
       g.add(top);
 
@@ -84,9 +91,16 @@ export function buildRealOfficeProp(type, g, variant, seedText, addCrack) {
         g.add(cross);
       }
       // Central fabric privacy screen divider
-      const divider = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.34, 0.04), a.dividerMat);
+      const divider = new THREE.Mesh(new RoundedBoxGeometry(2.74, 0.34, 0.04, 1, 0.02), a.dividerMat);
       divider.position.set(0, 0.93, 0);
-      g.add(divider);
+      const channel = new THREE.Mesh(new THREE.BoxGeometry(2.76, 0.045, 0.085), a.aluMat);
+      channel.position.y = 0.782;
+      g.add(divider, channel);
+      for (const x of [-1.25, 0, 1.25]) {
+        const clip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.103, 0.062), a.shellMat);
+        clip.position.set(x, 0.856, 0);
+        g.add(clip);
+      }
       // Black/gray desk pads
       for (const px of [-0.68, 0.68]) {
         const pad1 = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.006, 0.4), variant % 2 === 0 ? a.deskPadDarkMat : a.deskPadGrayMat);
@@ -96,9 +110,14 @@ export function buildRealOfficeProp(type, g, variant, seedText, addCrack) {
         g.add(pad1, pad2);
       }
       // Small mesh trash bin underneath
-      const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.32, 12), a.dividerMat);
+      const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.32, 18), a.aluMat);
       bin.position.set(-0.9, 0.16, 0.35);
-      g.add(bin);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.146, 0.146, 0.022, 18), a.shellMat);
+      rim.position.set(-0.9, 0.32, 0.35);
+      const opening = new THREE.Mesh(new THREE.CircleGeometry(0.13, 18), a.blackMatteMat);
+      opening.rotation.x = -Math.PI / 2;
+      opening.position.set(-0.9, 0.332, 0.35);
+      g.add(bin, rim, opening);
       return { handled: true, onCrackScreen };
     }
 
@@ -117,15 +136,39 @@ export function buildRealOfficeProp(type, g, variant, seedText, addCrack) {
       }
       const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.38, 10), a.blackMatteMat);
       piston.position.y = 0.28;
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.075, 0.48), a.blackMeshMat);
+      const seat = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.085, 0.48, 1, 0.04), a.blackMeshMat);
       seat.position.y = 0.48;
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.06), a.blackMeshMat);
+      const back = new THREE.Group();
+      back.add(new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.56, 0.078, 1, 0.038), a.shellMat));
       back.position.set(0, 0.81, 0.22);
       back.rotation.x = 0.08;
+      // Ribbed upholstery and a split lumbar brace follow the tilted back.
+      const cushion = new THREE.Mesh(new RoundedBoxGeometry(0.4, 0.49, 0.055, 1, 0.027), a.blackMeshMat);
+      cushion.position.z = -0.027;
+      back.add(cushion);
+      for (let i = -2; i <= 2; i++) {
+        const seam = new THREE.Mesh(new THREE.BoxGeometry(0.366, 0.006, 0.004), a.blackMatteMat);
+        seam.position.set(0, i * 0.075, -0.055);
+        back.add(seam);
+      }
+      for (const side of [-1, 1]) {
+        const brace = new THREE.Group();
+        brace.add(new THREE.Mesh(new THREE.BoxGeometry(0.037, 0.38, 0.026), a.blackMatteMat));
+        brace.position.set(side * 0.085, -0.089, 0.045);
+        brace.rotation.z = -side * 0.43;
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.12, 0.028), a.pipingMat);
+        trim.position.y = 0.12;
+        brace.add(trim);
+        back.add(brace);
+      }
       const neck = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.04), a.blackMatteMat);
       neck.position.set(0, 1.12, 0.24);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 0.08), a.blackMeshMat);
+      const head = new THREE.Mesh(new RoundedBoxGeometry(0.29, 0.13, 0.092, 1, 0.04), a.leatherMat);
       head.position.set(0, 1.2, 0.22);
+      const accent = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.012, 0.094), a.pipingMat);
+      accent.position.y = 1.2;
+      accent.position.z = 0.22;
+      g.add(accent);
       for (const sx of [-0.27, 0.27]) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.22, 0.04), a.blackMatteMat);
         post.position.set(sx, 0.58, 0.04);
@@ -151,10 +194,10 @@ export function buildRealOfficeProp(type, g, variant, seedText, addCrack) {
       }
       const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.38, 10), a.blackMatteMat);
       piston.position.y = 0.27;
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.09, 0.52), a.leatherMat);
+      const seat = new THREE.Mesh(new RoundedBoxGeometry(0.54, 0.09, 0.52, 1, 0.04), a.leatherMat);
       seat.position.y = 0.48;
       // High bucket backrest with iconic double white shoulder harness cutouts (Frame 6)
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.78, 0.09), a.leatherMat);
+      const back = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.78, 0.09, 1, 0.04), a.leatherMat);
       back.position.set(0, 0.89, 0.24);
       back.rotation.x = 0.1;
       for (const hx of [-0.11, 0.11]) {
@@ -294,12 +337,16 @@ export function buildRealOfficeProp(type, g, variant, seedText, addCrack) {
       footR.rotation.y = -0.45;
       const neck = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.04), a.blackMatteMat);
       neck.position.set(0, 0.12, -0.05);
-      const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.38, 0.034), a.blackMatteMat);
+      const chassis = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.38, 0.034, 1, 0.012), a.blackMatteMat);
       chassis.position.set(0, 0.33, 0.01);
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.34), scrMat);
       scr.position.set(0, 0.33, 0.03);
       scr.userData.noMerge = true;
-      g.add(footL, footR, neck, chassis, scr);
+      const mount = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.19, 0.068), a.shellMat);
+      mount.position.set(0, 0.313, -0.033);
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.004, 0.002), a.pipingMat);
+      led.position.set(0.276, 0.151, 0.027);
+      g.add(footL, footR, neck, mount, chassis, led, scr);
       addCrack(0.56, 0.3, 0, 0.33, 0.036, 0);
       let monCracked = false;
       onCrackScreen = () => {

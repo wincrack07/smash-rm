@@ -14,6 +14,7 @@ let cachedAssets = null;
 
 function getSharedAssets(seedText) {
   if (cachedAssets && cachedAssets.seedText === seedText) return cachedAssets;
+  cachedAssets?.dispose();
   const woodTex = createWoodTexture();
   const crackTex = createCrackTexture();
   const marqueeTex = createMarqueeTexture();
@@ -27,6 +28,9 @@ function getSharedAssets(seedText) {
 
   cachedAssets = {
     seedText,
+    dispose() {
+      for (const t of [woodTex, crackTex, marqueeTex, ...screens, ...screensCracked, ...ceramicTex, ...posterTex]) t?.dispose();
+    },
     woodMat: new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.72, metalness: 0.04 }),
     darkMetalMat: new THREE.MeshStandardMaterial({ color: '#1b2626', roughness: 0.36, metalness: 0.78 }),
     steelMat: new THREE.MeshStandardMaterial({ color: '#b4bfbc', roughness: 0.28, metalness: 0.85 }),

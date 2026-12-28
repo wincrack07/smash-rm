@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   createStripedShirtTexture,
   createGraphicSweaterTexture,
@@ -228,7 +229,7 @@ function buildCharacterMesh(def, textures) {
   const pantsMat = new THREE.MeshStandardMaterial({ color: def.pants, roughness: 0.86 });
   const shoeMat = new THREE.MeshStandardMaterial({ color: '#e6e4de', roughness: 0.65 });
   const darkShoeMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.55 });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: '#171412' });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: '#191421', roughness: 0.15 });
 
   let shirtMat;
   if (def.shirtType === 'striped') {
@@ -273,7 +274,7 @@ function buildCharacterMesh(def, textures) {
 
   // Torso & shoulders (rounded realistic silhouette)
   const torsoY = hipY + 0.32;
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.5, 0.22), shirtMat);
+  const torso = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.5, 0.22, 1, 0.061), shirtMat);
   torso.position.set(0, torsoY, 0);
   bodyPivot.add(torso);
 
@@ -357,14 +358,25 @@ function buildCharacterMesh(def, textures) {
 
   // Eyes
   for (const sx of [-0.042, 0.042]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 4), eyeMat);
-    eye.position.set(sx, 0.018, -0.112);
-    headPivot.add(eye);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 5), eyeMat);
+    eye.position.set(sx, 0.015, -0.113);
+    eye.scale.y = 1.2;
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.005, 5, 4), shoeMat);
+    glint.position.set(sx - 0.003, 0.022, -0.128);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.006, 0.009), hairMat);
+    brow.position.set(sx, 0.044, -0.11);
+    brow.rotation.y = sx * -8;
+    brow.rotation.z = sx * 2.3;
+    headPivot.add(eye, glint, brow);
   }
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.027, 0.004, 4, 9, 1.65), eyeMat);
+  smile.position.set(0, -0.022, -0.117);
+  smile.rotation.z = -Math.PI / 2 - 0.825;
+  headPivot.add(smile);
 
   // Glasses for Carlos (Frame 9)
   if (def.glasses) {
-    const gMat = new THREE.MeshBasicMaterial({ color: '#14171a' });
+    const gMat = new THREE.MeshStandardMaterial({ color: '#14171a', metalness: 0.48 });
     for (const sx of [-0.042, 0.042]) {
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.004, 4, 12), gMat);
       rim.position.set(sx, 0.02, -0.124);
@@ -377,11 +389,11 @@ function buildCharacterMesh(def, textures) {
 
   // Detailed hairstyles matching IMG_8865.MOV
   const cap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.136, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    new THREE.SphereGeometry(0.136, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.54),
     hairMat
   );
   cap.position.set(0, 0.022, 0.012);
-  cap.rotation.x = 0.18;
+  cap.rotation.x = 0.43;
   headPivot.add(cap);
 
   if (def.hairStyle === 'ponytail') {
@@ -409,9 +421,25 @@ function buildCharacterMesh(def, textures) {
     }
   } else {
     // Short neat back hair
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.08), hairMat);
+    const back = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.14, 0.08, 1, 0.04), hairMat);
     back.position.set(0, 0.0, 0.095);
     headPivot.add(back);
+  }
+
+  if (def.shirtType === 'hoodie_dark') {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.153, 0.014, 6, 14, Math.PI), darkShoeMat);
+    band.position.y = 0.013;
+    headPivot.add(band);
+    const accent = new THREE.MeshStandardMaterial({ color: '#56e1bd', roughness: 0.25, metalness: 0.35 });
+    for (const side of [-1, 1]) {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.064, 0.052, 14), darkShoeMat);
+      cup.rotation.z = Math.PI / 2;
+      cup.position.set(side * 0.143, 0, 0);
+      const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.005, 4, 14), accent);
+      stripe.position.set(side * 0.17, 0, 0);
+      stripe.rotation.y = Math.PI / 2;
+      headPivot.add(cup, stripe);
+    }
   }
 
   // Merge static sub-meshes per animated pivot (keeps breathing, head-turn, typing & panic intact)

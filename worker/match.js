@@ -5,7 +5,7 @@ import { ROOM_W, ROOM_D } from '../src/rooms/dimensions.js';
 import { WEAPON_SPECS } from '../src/weapons/specs.js';
 import { ROOM_PRESETS, GAME_MODES } from '../src/utils/i18n.js';
 import { blast, collidePlayer, hasWinner, melee, respawnPlayers, spawnPlayer } from './combat.js';
-import { cleanText, rounded, OPERATORS, SHIELD_MS, MAX_PLAYERS, MAX_DROPS, COUNTDOWN_MS, ROUND_MS } from '../src/multiplayer/protocol.js';
+import { MAX_PITCH, cleanText, rounded, OPERATORS, SHIELD_MS, MAX_PLAYERS, MAX_DROPS, COUNTDOWN_MS, ROUND_MS } from '../src/multiplayer/protocol.js';
 
 const clamp = (v, min, max) => Math.max(min, Math.min(v, max));
 const vector = (v) => [rounded(v.x), rounded(v.y), rounded(v.z)];
@@ -172,7 +172,7 @@ export class Match {
     p.x = clamp(x, -ROOM_W / 2 + 0.72, ROOM_W / 2 - 0.72);
     p.z = clamp(z, -ROOM_D / 2 + 0.72, ROOM_D / 2 - 0.72);
     p.yaw = yaw % (Math.PI * 2);
-    p.pitch = clamp(pitch, -0.9, 0.8);
+    p.pitch = clamp(pitch, -MAX_PITCH, MAX_PITCH);
     p.weapon = weapon;
     p.movedAt = now;
     this.positionHeld(p);

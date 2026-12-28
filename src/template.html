@@ -10,7 +10,7 @@
   <style>/*__INLINE_CSS__*/</style>
 </head>
 <body>
-  <canvas id="screen" aria-label="Escena 3D de SMASH.RM"></canvas>
+  <canvas id="screen" tabindex="-1" aria-label="Escena 3D de SMASH.RM"></canvas>
   <canvas id="hud" aria-hidden="true"></canvas>
 
   <!-- Landing Overlay -->
@@ -138,21 +138,22 @@
     <div class="race-buttons">
       <button id="hud-chars-btn" class="glass-icon-btn" title="Nombres (C)">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        <span id="hud-chars-lbl" class="btn-lbl">Nombres</span>
+        <span class="shortcut">C</span><span id="hud-chars-lbl" class="btn-lbl">Nombres</span>
       </button>
       <button id="hud-photo-btn" class="glass-icon-btn" title="Modo foto (F)">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
-        <span id="hud-photo-lbl" class="btn-lbl">Foto</span>
+        <span class="shortcut">F</span><span id="hud-photo-lbl" class="btn-lbl">Foto</span>
       </button>
       <button id="hud-map-btn" class="glass-icon-btn" title="Mapa del cuarto (M)">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
-        <span id="hud-map-lbl" class="btn-lbl">Mapa</span>
+        <span class="shortcut">M</span><span id="hud-map-lbl" class="btn-lbl">Mapa</span>
       </button>
       <button id="hud-night-btn" class="glass-icon-btn" title="Modo noche (N)">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-        <span id="hud-night-lbl" class="btn-lbl">Noche</span>
+        <span class="shortcut">N</span><span id="hud-night-lbl" class="btn-lbl">Noche</span>
       </button>
       <button id="hud-pause-btn" class="glass-icon-btn" title="Pausa (Esc)" aria-label="Pausa">
+        <span class="shortcut">Esc</span>
         <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
       </button>
     </div>
@@ -175,7 +176,7 @@
       <span id="ko-timer"></span>
     </div>
     <div id="weapon-dock" class="weapon-dock"></div>
-    <div id="hint-bar" class="hint-bar">WASD · Clic golpea · Der. lanza · F foto · M mapa · N noche</div>
+    <div id="hint-bar" class="hint-bar" role="status"></div>
   </div>
 
   <div id="touch-controls" class="touch-controls" aria-hidden="true">
@@ -260,16 +261,7 @@
         <h3 id="how-title">Cómo jugar</h3>
         <button class="modal-close" data-close="modal-how">×</button>
       </div>
-      <div id="how-keys-desktop">
-        <div class="key-row"><span>Moverse / Sprint</span><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>Shift</kbd></span></div>
-        <div class="key-row"><span>Golpear / Cargar</span><span class="keys"><kbd>Clic Izq.</kbd><kbd>Espacio</kbd></span></div>
-        <div class="key-row"><span>Agarrar / Lanzar bola</span><span class="keys"><kbd>Clic Der.</kbd><kbd>T</kbd></span></div>
-        <div class="key-row"><span>Cambiar arma</span><span class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></span></div>
-        <div class="key-row"><span>Furia ×2 (al llenar)</span><span class="keys"><kbd>E</kbd></span></div>
-        <div class="key-row"><span>Girar cámara</span><span class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>Arrastrar</kbd><kbd>L</kbd></span></div>
-        <div class="key-row"><span>Foto / Mapa / Noche</span><span class="keys"><kbd>F</kbd><kbd>M</kbd><kbd>N</kbd></span></div>
-        <div class="key-row"><span>Cámara / Caja extra / Reinicio</span><span class="keys"><kbd>V</kbd><kbd>G</kbd><kbd>R</kbd></span></div>
-      </div>
+      <div id="how-keys-desktop"></div>
       <div id="how-keys-mobile" class="how-keys-mobile"></div>
       <p id="how-note" class="modal-note">Mantén el golpe hasta que el anillo pase a verde lima para soltar un crítico en cadena. Rompe mesas de vidrio para derribar todo lo que está encima y golpea los cilindros rojos CO₂ para explosiones masivas.</p>
       <div class="modal-actions">
@@ -291,7 +283,14 @@
       <div class="toggle-row"><span id="lbl-motion">Movimiento reducido</span><button id="tog-motion" class="switch" type="button"></button></div>
       <div class="toggle-row"><span id="lbl-touch">Joystick táctil</span><button id="tog-touch" class="switch" type="button"></button></div>
       <div class="toggle-row">
-        <span id="lbl-graphics">Gráficos</span>
+        <label id="lbl-sensitivity" for="sensitivity">Sensibilidad del mouse</label>
+        <div class="sensitivity-control">
+          <input type="range" id="sensitivity" min="25" max="250" step="5" value="100">
+          <output id="sensitivity-value" for="sensitivity">100%</output>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <label id="lbl-graphics" for="sel-graphics">Gráficos</label>
         <select id="sel-graphics" class="modal-select">
           <option value="auto">Auto</option>
           <option value="high">Alta</option>

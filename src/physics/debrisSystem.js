@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROOM_W, ROOM_D } from '../engine/sceneSetup.js';
+import { ROOM_W, ROOM_D } from '../rooms/dimensions.js';
 import { createPaperTexture, createFloorDecalTexture } from '../engine/textures.js';
 
 export class InstancedPool {

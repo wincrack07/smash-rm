@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import {
   createOfficeTileFloorTextures,
   createConcreteCeilingTexture,
-  createPanamaSkylineTexture,
 } from './realOfficeTextures.js';
 import { ROOM_W, ROOM_D } from '../rooms/dimensions.js';
+import { createDustTexture } from './textures.js';
 import { mergeGroupMeshes } from '../utils/meshOptimize.js';
 
 export const OFFICE_H = 3.88;
 
-export function createRealOfficeArchitecture(scene) {
+export function createRealOfficeArchitecture(scene, skyline) {
   const group = new THREE.Group();
   const ceilingGroup = new THREE.Group();
   group.visible = false;
@@ -21,12 +21,9 @@ export function createRealOfficeArchitecture(scene) {
   let floorTexNight = null;
   const floorMat = new THREE.MeshStandardMaterial({
     map: floorTexDay.map,
-    roughnessMap: floorTexDay.roughnessMap,
-    bumpMap: floorTexDay.bumpMap,
-    bumpScale: 0.012,
+    normalMap: floorTexDay.normalMap,
     roughness: 0.56,
     metalness: 0.1,
-    envMapIntensity: 0.65,
   });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W + 0.4, ROOM_D + 0.4), floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -39,17 +36,19 @@ export function createRealOfficeArchitecture(scene) {
     new THREE.BoxGeometry(ROOM_W + 0.8, 0.34, ROOM_D + 0.8),
     new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.85 })
   );
+  plinth.userData.noMerge = true;
+  plinth.renderOrder = 2;
   plinth.position.y = -0.18;
   group.add(plinth);
 
-  // Materials (lightweight Lambert shaders for transparent glass/blinds cut GPU fillrate cost drastically)
+  // Clear glazing, frosted partitions and roller shades.
   const wallWhiteMat = new THREE.MeshStandardMaterial({ color: '#efefeb', roughness: 0.88, metalness: 0.02 });
   const skirtMat = new THREE.MeshStandardMaterial({ color: '#1e2124', roughness: 0.52, metalness: 0.25 });
   const aluBlackMat = new THREE.MeshStandardMaterial({ color: '#171a1c', roughness: 0.34, metalness: 0.72 });
   const glassClearMat = new THREE.MeshLambertMaterial({
     color: '#dcebf0',
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.12,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
@@ -62,7 +61,7 @@ export function createRealOfficeArchitecture(scene) {
   const blindMat = new THREE.MeshLambertMaterial({
     color: '#eee6d4',
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.76,
     side: THREE.DoubleSide,
   });
 
@@ -192,12 +191,12 @@ export function createRealOfficeArchitecture(scene) {
   const nWinSkirt = new THREE.Mesh(new THREE.BoxGeometry(straightWinW + 0.2, 0.14, 0.16), skirtMat);
   nWinSkirt.position.set(0.72, 0.07, -ROOM_D / 2);
   group.add(nWinSkirt);
-  // Cream roller blinds pulled down 58% (Frames 2, 3, 11)
-  const nBlind = new THREE.Mesh(new THREE.PlaneGeometry(straightWinW - 0.08, OFFICE_H * 0.58), blindMat);
-  nBlind.position.set(0.72, OFFICE_H - (OFFICE_H * 0.58) / 2, -ROOM_D / 2 + 0.06);
+  // Lift the roller shade above eye height for a clear sightline to the skyline.
+  const nBlind = new THREE.Mesh(new THREE.PlaneGeometry(straightWinW - 0.08, OFFICE_H * 0.38), blindMat);
+  nBlind.position.set(0.72, OFFICE_H * 0.81, -ROOM_D / 2 + 0.06);
   group.add(nBlind);
   const nBlindBar = new THREE.Mesh(new THREE.BoxGeometry(straightWinW - 0.06, 0.04, 0.04), aluBlackMat);
-  nBlindBar.position.set(0.72, OFFICE_H * 0.42, -ROOM_D / 2 + 0.06);
+  nBlindBar.position.set(0.72, OFFICE_H * 0.62, -ROOM_D / 2 + 0.06);
   group.add(nBlindBar);
   for (const mx of [-0.56, 0.72, 2.0]) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, OFFICE_H, 0.1), aluBlackMat);
@@ -272,9 +271,7 @@ export function createRealOfficeArchitecture(scene) {
   group.add(southSkirt);
 
   // Exterior Panama City panoramic cyclorama wrapping North & East
-  const skyDayTex = createPanamaSkylineTexture(false);
-  let skyNightTex = null;
-  const skyMat = new THREE.MeshBasicMaterial({ map: skyDayTex, side: THREE.BackSide });
+  const skyMat = new THREE.MeshBasicMaterial({ map: skyline(false), side: THREE.BackSide });
   const cyclorama = new THREE.Mesh(
     new THREE.CylinderGeometry(16, 16, 11.5, 36, 1, true, Math.PI * 0.45, Math.PI * 1.1),
     skyMat
@@ -286,9 +283,9 @@ export function createRealOfficeArchitecture(scene) {
   // === CENTRAL WHITE STRUCTURAL COLUMN (holds Grafana TV in Frames 2, 4, 5, 6) ===
   const col = new THREE.Mesh(new THREE.BoxGeometry(0.86, OFFICE_H, 0.86), wallWhiteMat);
   col.position.set(2.35, OFFICE_H / 2, -2.55);
+  col.userData.noMerge = true;
   col.castShadow = true;
   col.receiveShadow = true;
-  col.userData.noMerge = true;
   group.add(col);
   const colSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.89, 0.15, 0.89), skirtMat);
   colSkirt.position.set(2.35, 0.075, -2.55);
@@ -305,7 +302,7 @@ export function createRealOfficeArchitecture(scene) {
 
   // White HVAC rectangular ducts running across concrete zone (Frame 2, 9, 11)
   const hvacMat = new THREE.MeshStandardMaterial({ color: '#e4e5e0', roughness: 0.65, metalness: 0.12 });
-  const ventMat = new THREE.MeshStandardMaterial({ color: '#9ea2a4', roughness: 0.5 });
+  const ventMat = new THREE.MeshStandardMaterial({ color: '#53626a', roughness: 0.5 });
   for (const dx of [-3.4, -1.0]) {
     const duct = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, ROOM_D - 1.2), hvacMat);
     duct.position.set(dx, OFFICE_H - 0.24, -0.2);
@@ -315,6 +312,12 @@ export function createRealOfficeArchitecture(scene) {
       const vent = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.5), ventMat);
       vent.position.set(dx, OFFICE_H - 0.415, vz);
       ceilingGroup.add(vent);
+      for (let i = -3; i <= 3; i++) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.03, 0.032), hvacMat);
+        fin.rotation.x = -0.45;
+        fin.position.set(dx, OFFICE_H - 0.44, vz + i * 0.065);
+        ceilingGroup.add(fin);
+      }
     }
   }
 
@@ -326,9 +329,16 @@ export function createRealOfficeArchitecture(scene) {
     [0.2, 1.8],
   ];
   for (const [lx, lz] of linearBarCoords) {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.148, 0.088, 2.64), aluBlackMat);
+    frame.position.set(lx, OFFICE_H - 0.43, lz);
     const bar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 2.6), linearLedMat);
     bar.position.set(lx, OFFICE_H - 0.48, lz);
-    ceilingGroup.add(bar);
+    ceilingGroup.add(frame, bar);
+    for (const end of [-1, 1]) {
+      const cable = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.39, 0.009), aluBlackMat);
+      cable.position.set(lx, OFFICE_H - 0.19, lz + end * 1.12);
+      ceilingGroup.add(cable);
+    }
   }
 
   // 2) Smooth white gypsum drop ceiling over curved corner with warm recessed downlights (Frames 4, 5, 6)
@@ -336,10 +346,19 @@ export function createRealOfficeArchitecture(scene) {
   gypsum.position.set(3.4, OFFICE_H - 0.18, -2.2);
   ceilingGroup.add(gypsum);
   const downlightMat = new THREE.MeshBasicMaterial({ color: '#fff3d4' });
+  const spillMat = new THREE.MeshBasicMaterial({
+    map: createDustTexture(), color: '#ffe7b6', transparent: true,
+    blending: THREE.AdditiveBlending, opacity: 0.25, depthWrite: false,
+  });
   for (const [dx, dz] of [[1.4, -1.0], [3.6, -1.0], [5.1, -1.6], [2.4, -4.4], [4.4, -3.8]]) {
-    const dl = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 14), downlightMat);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.126, 0.035, 20), aluBlackMat);
+    rim.position.set(dx, OFFICE_H - 0.375, dz);
+    const dl = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 20), downlightMat);
     dl.position.set(dx, OFFICE_H - 0.38, dz);
-    ceilingGroup.add(dl);
+    const spill = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 1.24), spillMat);
+    spill.position.set(dx, OFFICE_H - 0.405, dz);
+    spill.rotation.x = Math.PI / 2;
+    ceilingGroup.add(rim, dl, spill);
   }
 
   // Collapse static office mullions, glass bays, sills, ducts, vents, and LED bars into minimal draw calls
@@ -348,29 +367,26 @@ export function createRealOfficeArchitecture(scene) {
 
   function ensureNight() {
     if (!floorTexNight) floorTexNight = createOfficeTileFloorTextures(true);
-    if (!skyNightTex) skyNightTex = createPanamaSkylineTexture(true);
   }
 
   function setNightMode(isNight) {
     if (isNight) {
       ensureNight();
       floorMat.map = floorTexNight.map;
-      floorMat.roughnessMap = floorTexNight.roughnessMap;
-      floorMat.bumpMap = floorTexNight.bumpMap;
+      floorMat.normalMap = floorTexNight.normalMap;
       floorMat.roughness = 0.42;
       floorMat.metalness = 0.2;
-      skyMat.map = skyNightTex;
+      skyMat.map = skyline(true);
       blindMat.color.set('#3f464d');
       hallGlowMat.color.set('#ffd9a0');
       linearLedMat.color.set('#e8f4ff');
       downlightMat.color.set('#ffd9a0');
     } else {
       floorMat.map = floorTexDay.map;
-      floorMat.roughnessMap = floorTexDay.roughnessMap;
-      floorMat.bumpMap = floorTexDay.bumpMap;
+      floorMat.normalMap = floorTexDay.normalMap;
       floorMat.roughness = 0.56;
       floorMat.metalness = 0.1;
-      skyMat.map = skyDayTex;
+      skyMat.map = skyline(false);
       blindMat.color.set('#eee6d4');
       hallGlowMat.color.set('#fff5e0');
       linearLedMat.color.set('#ffffff');

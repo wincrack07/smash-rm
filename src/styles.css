@@ -41,7 +41,7 @@ html, body {
   display: block;
 }
 
-#screen { z-index: 1; cursor: crosshair; touch-action: none; }
+#screen { z-index: 1; outline: none; cursor: default; touch-action: none; }
 #hud { z-index: 2; pointer-events: none; }
 .hud-layer { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; }
 
@@ -385,6 +385,29 @@ html, body {
   opacity: 0.7;
 }
 
+.shortcut { display: none; }
+.fps-active .shortcut {
+  display: inline-grid;
+  place-items: center;
+  height: 19px;
+  min-width: 19px;
+  padding-inline: 4px;
+  color: var(--lime);
+  border: 1px solid rgba(210,255,71,.4);
+  border-radius: 5px;
+  font: 600 10px 'IBM Plex Mono', monospace;
+}
+.fps-active .glass-icon-btn.lit .shortcut { color: inherit; border-color: currentColor; }
+.fps-active .race-buttons svg { display: none; }
+.fps-active #hud-pause-btn svg { display: block; }
+.sensitivity-control { display: flex; align-items: center; gap: 9px; }
+.sensitivity-control input {
+  accent-color: var(--ink);
+  cursor: pointer;
+  width: clamp(65px, 21vw, 130px);
+}
+.sensitivity-control output { width: 4ch; font: 600 12px 'IBM Plex Mono', monospace; }
+body.touch-mode .toggle-row:has(#sensitivity) { display: none; }
 .hint-bar {
   position: fixed;
   bottom: 24px;
@@ -400,8 +423,27 @@ html, body {
   pointer-events: none;
 }
 
-@media (max-width: 1200px) {
-  .hint-bar { display: none; }
+.hint-bar[data-mode="enter"] {
+  bottom: 18%;
+  font-size: 13px;
+  padding: 11px 18px;
+  background: var(--lime);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 4px 18px #01262455;
+}
+.hint-bar[data-mode="fps"] { animation: hide-hint .5s 6s forwards; }
+@keyframes hide-hint { to { opacity: 0; } }
+@media (max-width: 1210px) {
+  .hint-bar { bottom: 82px; font-size: 11px; white-space: normal; text-align: center; width: max-content; max-width: 90vw; }
+}
+@media (max-width: 1020px) {
+  .fps-active .glass-icon-btn .btn-lbl { display: none; }
+  .fps-active .race-buttons svg { display: block; }
+  .fps-active .race-buttons { gap: 4px; }
+}
+@media (max-width: 715px) {
+  .fps-active .race-buttons .shortcut { display: none; }
 }
 body.touch-mode .hint-bar { display: none; }
 

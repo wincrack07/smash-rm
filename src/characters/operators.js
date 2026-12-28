@@ -109,6 +109,10 @@ function buildKit({ id, color }) {
     box(0.142, 0.025, 0.38, 0.01, carbon, 0, h + 0.216, 0);
   }
   mergeGroupMeshes(root);
+  // Preserve visor reflections when Auto simplifies the room lighting.
+  root.traverse(mesh => {
+    if (mesh.isMesh) mesh.userData.fullLighting = true;
+  });
   return root;
 }
 

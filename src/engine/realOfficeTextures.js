@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { packFloorDetail } from './textures.js';
 import { createRng, hashString } from '../utils/prng.js';
 
 function makeCanvas(w, h) {
@@ -24,8 +25,8 @@ function finalize(canvas, { repeatX = 1, repeatY = 1, srgb = true, anisotropy = 
 export function createOfficeTileFloorTextures(isNight = false) {
   const size = 512;
   const { canvas, ctx } = makeCanvas(size, size);
-  const { canvas: rCanvas, ctx: rCtx } = makeCanvas(size, size);
-  const { canvas: bCanvas, ctx: bCtx } = makeCanvas(size, size);
+  const { ctx: rCtx } = makeCanvas(size, size);
+  const { ctx: bCtx } = makeCanvas(size, size);
   const rng = createRng(isNight ? 9102 : 9101);
 
   const tiles = 2; // 2x2 large-format matte graphite porcelain tiles per repeat
@@ -77,8 +78,7 @@ export function createOfficeTileFloorTextures(isNight = false) {
 
   return {
     map: finalize(canvas, { repeatX: 5, repeatY: 4, srgb: true }),
-    roughnessMap: finalize(rCanvas, { repeatX: 5, repeatY: 4, srgb: false }),
-    bumpMap: finalize(bCanvas, { repeatX: 5, repeatY: 4, srgb: false }),
+    normalMap: packFloorDetail(bCtx, rCtx, { repeatX: 5, repeatY: 4 }),
   };
 }
 
@@ -114,114 +114,166 @@ export function createConcreteCeilingTexture() {
 }
 
 export function createPanamaSkylineTexture(isNight = false) {
-  const w = 1024;
-  const h = 512;
-  const { canvas, ctx } = makeCanvas(w, h);
-  const rng = createRng(isNight ? 3132 : 3131);
-
-  // Sky gradient — bright hazy tropical Panama City day or crisp city night
-  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.72);
-  if (isNight) {
-    sky.addColorStop(0, '#07111c');
-    sky.addColorStop(0.55, '#13243b');
-    sky.addColorStop(1, '#263447');
-  } else {
-    sky.addColorStop(0, '#dce5ec');
-    sky.addColorStop(0.45, '#edf1f2');
-    sky.addColorStop(1, '#f4ede1');
+  // Both skies use the same buildings, lights and shoreline. Changing the
+  // time of day should never move a landmark across the window.
+  const { canvas, ctx } = makeCanvas(2048, 1024);
+  const w = 1024,
+    h = 512;
+  ctx.scale(2, 2);
+  const rng = createRng(3131);
+  const lights = createRng(8972);
+  const color = (day, night) => (isNight ? night : day);
+  function gradient(y1, y2, stops) {
+    const g = ctx.createLinearGradient(0, y1, 0, y2);
+    stops.forEach(([position, tint]) => g.addColorStop(position, tint));
+    return g;
   }
-  ctx.fillStyle = sky;
+  function glow(x, y, radius, tint) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    g.addColorStop(0, tint);
+    g.addColorStop(1, tint.slice(0, 7) + '00');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+
+  ctx.fillStyle = gradient(0, 352, [
+    [0, color('#2678ba', '#050e25')],
+    [0.54, color('#6bbfe6', '#182959')],
+    [0.82, color('#ffe6bc', '#583469')],
+    [1, color('#ffd098', '#ef897d')],
+  ]);
   ctx.fillRect(0, 0, w, h);
-
-  // Soft daylight clouds or distant moon glow
-  if (!isNight) {
-    for (let i = 0; i < 14; i++) {
-      const cx = rng() * w;
-      const cy = 40 + rng() * 140;
-      const rx = 50 + rng() * 110;
-      const ry = 18 + rng() * 28;
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else {
-    for (let i = 0; i < 65; i++) {
-      ctx.fillStyle = `rgba(255,255,255,${0.2 + rng() * 0.5})`;
-      ctx.fillRect(rng() * w, rng() * 160, 1.5, 1.5);
-    }
-  }
-
-  // Far hazy skyline silhouettes
-  for (let i = 0; i < 28; i++) {
-    const bw = 28 + rng() * 52;
-    const bx = (i / 28) * w - 12 + (rng() - 0.5) * 20;
-    const bh = 90 + rng() * 210;
-    const by = h * 0.73 - bh;
-    ctx.fillStyle = isNight ? '#0e1b2a' : '#c8d1d4';
-    ctx.fillRect(bx, by, bw, bh + 120);
-  }
-
-  // Closer warm beige/glass high-rises matching IMG_8865.MOV frames 2, 3, 4, 8
-  const paletteDay = ['#d8ceb8', '#b9c8d0', '#e2dfd6', '#9fb0ba', '#cabda6'];
-  const paletteNight = ['#121d28', '#162430', '#101a24', '#1a2733'];
-  for (let i = 0; i < 22; i++) {
-    const bw = 38 + rng() * 58;
-    const bx = i * 48 - 10 + (rng() - 0.5) * 16;
-    const bh = 110 + rng() * 245;
-    const by = h * 0.76 - bh;
-    ctx.fillStyle = isNight ? paletteNight[i % paletteNight.length] : paletteDay[i % paletteDay.length];
-    ctx.fillRect(bx, by, bw, bh + 80);
-
-    // Side shadow depth
-    ctx.fillStyle = isNight ? 'rgba(0,0,0,0.35)' : 'rgba(65,78,86,0.18)';
-    ctx.fillRect(bx + bw - 8, by, 8, bh + 80);
-
-    // Window grid
-    const cols = Math.max(3, Math.floor((bw - 12) / 9));
-    const rows = Math.floor(bh / 12);
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const wx = bx + 6 + c * 9;
-        const wy = by + 8 + r * 12;
-        if (isNight) {
-          const v = rng();
-          if (v > 0.72) ctx.fillStyle = '#ffdca0';
-          else if (v > 0.58) ctx.fillStyle = '#9be7ff';
-          else ctx.fillStyle = 'rgba(28,46,60,0.45)';
-        } else {
-          ctx.fillStyle = rng() > 0.3 ? 'rgba(92,115,126,0.42)' : 'rgba(235,244,248,0.5)';
-        }
-        ctx.fillRect(wx, wy, 5.5, 7);
-      }
-    }
-  }
-
-  // Lower city strip: green tropical trees & avenue
-  ctx.fillStyle = isNight ? '#0e1518' : '#7f8688';
-  ctx.fillRect(0, h * 0.76, w, h * 0.24);
-  for (let i = 0; i < 42; i++) {
-    const tx = rng() * w;
-    const ty = h * 0.77 + rng() * 34;
-    const tr = 12 + rng() * 24;
-    ctx.fillStyle = isNight ? '#0e231c' : (i % 2 === 0 ? '#607a52' : '#758f63');
+  for (let i = 0; i < 56; i++) {
+    const x = rng() * w,
+      y = 80 + rng() * 195,
+      width = 10 + rng() * 44;
+    ctx.fillStyle = color('rgba(255,249,224,0.25)', 'rgba(114,135,209,0.11)');
     ctx.beginPath();
-    ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+    ctx.ellipse(x, y, width, 0.5 + rng() * 4, -0.035, 0, Math.PI * 2);
     ctx.fill();
   }
-
-  // Avenue & street lights
-  ctx.fillStyle = isNight ? '#1b2024' : '#585c5e';
-  ctx.fillRect(0, h * 0.87, w, h * 0.13);
   if (isNight) {
-    for (let x = 20; x < w; x += 64) {
-      ctx.fillStyle = 'rgba(255,214,140,0.65)';
-      ctx.fillRect(x, h * 0.89, 10, 4);
-      ctx.fillStyle = 'rgba(255,75,65,0.6)';
-      ctx.fillRect(x + 28, h * 0.92, 12, 3);
+    ctx.fillStyle = '#c7d8ff';
+    for (let i = 0; i < 126; i++) ctx.fillRect(lights() * w, lights() * 238, 0.8, 0.8);
+  }
+  glow(411, 211, 112, color('#ffe0a6ed', '#b4cdff77'));
+  ctx.fillStyle = color('#fffde6', '#f9faff');
+  ctx.beginPath();
+  ctx.arc(411, 211, isNight ? 10 : 15, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Distant headlands and high-rises recede into the haze beyond the bay.
+  for (let layer = 0; layer < 2; layer++) {
+    ctx.beginPath();
+    ctx.moveTo(0, 365);
+    for (let x = 0; x <= w + 20; x += 14) {
+      ctx.lineTo(x, 305 + layer * 15 + 8 * Math.sin(0.04 * x) + 12 * Math.sin(x * 0.021 + layer) + rng() * 9);
     }
+    ctx.lineTo(w + 20, 365);
+    ctx.fillStyle = layer ? color('#86a6b5', '#263758') : color('#acbdc5', '#464373');
+    ctx.fill();
+  }
+  ctx.fillStyle = color('#a8bbc3', '#2d3960');
+  for (let i = 0; i < 138; i++) {
+    const bh = 8 + rng() * 64;
+    ctx.fillRect(i * 7.5, 344 - bh, 3 + rng() * 10, bh);
+  }
+  ctx.fillStyle = gradient(340, h, [
+    [0, color('#b0e1e5', '#3c4c78')],
+    [0.23, color('#50a9be', '#152c52')],
+    [1, color('#247a91', '#0a1b36')],
+  ]);
+  ctx.fillRect(0, 340, w, h - 340);
+  for (let i = 0; i < 740; i++) {
+    const x = rng() * w,
+      y = 341 + rng() * 114;
+    ctx.fillStyle =
+      Math.abs(x - 411) < rng() * 72 ? color('#fff1cebd', '#ffc4a8aa') : color('#e4f9ff75', '#88c0f64a');
+    ctx.fillRect(x, y, 1 + rng() * 11, 0.25 + rng() * 1.2);
   }
 
+  // Slim towers with lit sides, setbacks, balconies, rooftop tanks and aerials.
+  const glass = ['#578197', '#79a9bd', '#5c91ae', '#598e9c', '#83b0c7'];
+  for (let i = 0; i < 27; i++) {
+    const x = i * 39 - 10 + rng() * 7,
+      width = 12 + rng() * 26;
+    const bh = 48 + rng() * 135,
+      y = 386 - bh;
+    const face = width * 0.72;
+    const curtain = i % 3 === 0;
+    ctx.fillStyle = gradient(y, 386, [
+      [0, color(glass[i % glass.length], '#23365a')],
+      [1, color('#42667b', '#0c1b33')],
+    ]);
+    ctx.fillRect(x, y, width, bh);
+    ctx.fillStyle = color('#355a71', '#0a1530');
+    ctx.fillRect(x + face, y, width - face, bh);
+    ctx.fillRect(x + width * 0.21, y - 4, width * 0.62, 4);
+    ctx.fillStyle = color('#e2d7c3', '#2c4567');
+    ctx.fillRect(x, y, 1.8, bh);
+    ctx.fillRect(x, y, width, 1.3);
+    ctx.fillRect(x + face - 1, y, 1.2, bh);
+    if (i % 3 !== 0) {
+      ctx.fillStyle = color('#547083', '#162440');
+      ctx.fillRect(x + width * 0.59, y - 12, 0.9, 10);
+      if (isNight) {
+        ctx.fillStyle = '#ff8a66';
+        ctx.fillRect(x + width * 0.59, y - 12, 1, 1.6);
+        glow(x + width * 0.59, y - 12, 4, '#ff5246a8');
+      }
+    }
+    for (let row = y + 4; row < 380; row += 5.2) {
+      if (!curtain) {
+        ctx.fillStyle = color('#d7d3c4', '#364965');
+        ctx.fillRect(x - 0.6, row + 2.4, face + 1.2, 1.2);
+      }
+      for (let col = x + 2; col < x + width - 3; col += 4.4) {
+        const v = lights();
+        ctx.fillStyle = isNight
+          ? v < 0.25
+            ? '#ffd597'
+            : v < 0.41
+              ? '#84e2ff'
+              : '#162541'
+          : v < 0.28
+            ? 'rgba(252,249,222,0.51)'
+            : 'rgba(171,228,245,0.33)';
+        ctx.fillRect(col, row, 2.9, 2.1);
+      }
+    }
+    ctx.fillStyle = color('rgba(248,221,184,0.14)', 'rgba(124,169,255,0.07)');
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + face, y);
+    ctx.lineTo(x + face, y + bh * 0.22);
+    ctx.lineTo(x, y + bh * 0.71);
+    ctx.fill();
+  }
+  ctx.fillStyle = gradient(370, 420, [
+    [0, 'transparent'],
+    [1, color('#1c6271', '#07132a')],
+  ]);
+  ctx.fillRect(0, 370, w, 142);
+  for (let i = 0; i < 170; i++) {
+    const x = rng() * w,
+      y = 380 + rng() * 42,
+      radius = 4 + rng() * 15;
+    ctx.fillStyle = color(i % 2 ? '#42867a' : '#36766b', i % 2 ? '#0d3640' : '#0a2833');
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = color('#84ae73', '#19505a');
+    ctx.beginPath();
+    ctx.arc(x - 2, y - radius * 0.35, radius * 0.63, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = color('#486575', '#122039');
+  ctx.fillRect(0, 419, w, 93);
+  for (let x = 0; x < w; x += 25) {
+    ctx.fillStyle = color('#bfd3d0', '#435475');
+    ctx.fillRect(x, 442, 13, 1.25);
+    if (isNight) glow(x, 421, 13, '#ffb770ac');
+  }
   return finalize(canvas, { srgb: true });
 }
 

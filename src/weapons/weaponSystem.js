@@ -1,16 +1,56 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { createBatTexture } from '../engine/textures.js';
 import { mergeGroupMeshes } from '../utils/meshOptimize.js';
 
 import { equipOperator } from '../characters/operators.js';
 import { WEAPON_SPECS } from './specs.js';
 
-function buildWeaponMesh(id, batTex) {
+// A compact articulated gauntlet for the first-person view. It shares the
+// weapon pivot, so the fingers remain wrapped around the shaft mid-swing.
+function buildGlove() {
+  const hand = new THREE.Group();
+  const carbon = new THREE.MeshStandardMaterial({ color: '#152531', roughness: 0.58 });
+  const rubber = new THREE.MeshStandardMaterial({ color: '#0b121b', roughness: 0.78 });
+  const plate = new THREE.MeshStandardMaterial({ color: '#465563', roughness: 0.34, metalness: 0.65 });
+  const trim = new THREE.MeshBasicMaterial({ color: '#d2ff47' });
+  function pad(mat, x, y, z, w, h, d, bevel, tilt = 0) {
+    const part = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 1, bevel), mat);
+    part.position.set(x, y, z);
+    part.rotation.z = tilt;
+    hand.add(part);
+    return part;
+  }
+  pad(rubber, 0.056, 0.174, -0.002, 0.131, 0.166, 0.14, 0.039, 0.08);
+  pad(carbon, 0.125, 0.115, 0.042, 0.2, 0.148, 0.15, 0.032, -0.57);
+  pad(plate, 0.141, 0.135, 0.119, 0.103, 0.084, 0.022, 0.01, -0.58);
+  pad(trim, 0.148, 0.138, 0.131, 0.064, 0.012, 0.004, 0.002, -0.58);
+  pad(rubber, 0.234, 0.048, 0.078, 0.12, 0.18, 0.19, 0.022, -0.57);
+  pad(trim, 0.22, 0.057, 0.077, 0.014, 0.182, 0.195, 0.006, -0.57);
+  pad(carbon, 0.31, -0.012, 0.123, 0.22, 0.19, 0.21, 0.032, -0.62);
+  for (let i = 0; i < 4; i++) {
+    const y = 0.113 + i * 0.038;
+    pad(rubber, -0.028, y, 0.002, 0.075, 0.037, 0.092, 0.017);
+    pad(plate, -0.029, y + 0.002, 0.045, 0.057, 0.029, 0.02, 0.008);
+    pad(carbon, 0.023, y, 0.04, 0.053, 0.036, 0.037, 0.012);
+  }
+  pad(carbon, 0.031, 0.227, 0.07, 0.118, 0.055, 0.056, 0.021, -0.44);
+  pad(plate, 0.013, 0.241, 0.092, 0.067, 0.039, 0.017, 0.007, -0.44);
+  mergeGroupMeshes(hand);
+  return { hand, trim };
+}
+
+function buildWeaponMesh(id, batTex, detailed = false) {
   const g = new THREE.Group();
   const darkMat = new THREE.MeshStandardMaterial({ color: '#1b2424', roughness: 0.5, metalness: 0.65 });
   const redMat = new THREE.MeshStandardMaterial({ color: '#f33919', roughness: 0.36, metalness: 0.3 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: '#d7e0dc', roughness: 0.18, metalness: 0.92 });
-  const limeMat = new THREE.MeshStandardMaterial({ color: '#d2ff47', emissive: '#9fd81b', emissiveIntensity: 0.4, roughness: 0.35 });
+  const limeMat = new THREE.MeshStandardMaterial({
+    color: '#d2ff47',
+    emissive: '#9fd81b',
+    emissiveIntensity: 0.4,
+    roughness: 0.35,
+  });
 
   if (id === 'bat') {
     const batMat = new THREE.MeshStandardMaterial({ map: batTex, roughness: 0.28, metalness: 0.72 });
@@ -18,11 +58,24 @@ function buildWeaponMesh(id, batTex) {
     grip.position.y = 0.17;
     const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.028, 14), darkMat);
     knob.position.y = 0.01;
-    const taper = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.022, 0.28, 14), chromeMat);
+    const taper = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.022, 0.28, 18), chromeMat);
     taper.position.y = 0.48;
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.034, 0.5, 16), batMat);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.061, 0.042, 0.5, 24), batMat);
     barrel.position.y = 0.87;
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.044, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), limeMat);
+    barrel.rotation.y = Math.PI - 0.14;
+    if (detailed) {
+      for (const [y, r, mat] of [
+        [0.32, 0.027, darkMat],
+        [0.35, 0.028, limeMat],
+        [0.62, 0.045, darkMat],
+        [1.12, 0.063, darkMat],
+      ]) {
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.021, 22), mat);
+        collar.position.y = y;
+        g.add(collar);
+      }
+    }
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.061, 24, 6, 0, Math.PI * 2, 0, Math.PI / 2), limeMat);
     cap.position.y = 1.12;
     g.add(knob, grip, taper, barrel, cap);
   } else if (id === 'sledge') {
@@ -41,27 +94,68 @@ function buildWeaponMesh(id, batTex) {
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.05, 8), limeMat);
     band.rotation.z = Math.PI / 2;
     band.position.y = 1.04;
+    if (detailed) {
+      for (const side of [-1, 1]) {
+        for (const [x, r, w, mat] of [
+          [0.139, 0.092, 0.018, chromeMat],
+          [0.12, 0.091, 0.012, redMat],
+          [0.05, 0.091, 0.008, limeMat],
+        ]) {
+          const ring = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 8), mat);
+          ring.position.set(x * side, 1.04, 0);
+          ring.rotation.z = Math.PI / 2;
+          g.add(ring);
+        }
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.012, 6), darkMat);
+        bolt.position.set(0.198 * side, 1.04, 0);
+        bolt.rotation.z = Math.PI / 2;
+        g.add(bolt);
+      }
+      const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.032, 0.13, 10), chromeMat);
+      socket.position.y = 0.923;
+      g.add(socket);
+    }
     g.add(shaft, grip, head, faceL, faceR, band);
   } else if (id === 'crowbar') {
     const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.86, 6), redMat);
     bar.position.y = 0.43;
-    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.017, 6, 12, Math.PI * 0.88), redMat);
-    hook.position.set(0.07, 0.86, 0);
-    hook.rotation.z = Math.PI * 0.5;
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.018, 8, 20, Math.PI), redMat);
+    hook.position.set(0.075, 0.86, 0);
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.12, 4), chromeMat);
     tip.position.set(0, -0.02, 0);
     tip.rotation.x = Math.PI;
     const gripBand = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.24, 6), darkMat);
     gripBand.position.y = 0.22;
+    if (detailed) {
+      for (const y of [0.34, 0.37]) {
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.015, 8), limeMat);
+        band.position.y = y;
+        g.add(band);
+      }
+      const claw = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.012, 0.084, 6), chromeMat);
+      claw.position.set(0.145, 0.82, 0);
+      claw.rotation.z = -0.12;
+      g.add(claw);
+    }
     g.add(bar, hook, tip, gripBand);
   } else {
-    // Steel wrecking ball held ready to launch
+    // In first person the launch cradle raises the ball above the HUD.
+    const height = detailed ? 0.56 : 0.22;
+    if (detailed) {
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.4, 16), darkMat);
+      grip.position.y = 0.2;
+      const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.056, 0.096, 16), chromeMat);
+      socket.position.y = 0.384;
+      const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.136, 0.038, 16), darkMat);
+      lip.position.y = 0.44;
+      const light = new THREE.Mesh(new THREE.CylinderGeometry(0.133, 0.122, 0.015, 16), limeMat);
+      light.position.y = 0.42;
+      g.add(grip, socket, lip, light);
+    }
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.14, 18, 18), darkMat);
-    ball.position.y = 0.22;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.018, 8, 22), limeMat);
-    ring.position.y = 0.22;
     const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.012, 8, 22), redMat);
-    ring2.position.y = 0.22;
+    ball.position.y = ring.position.y = ring2.position.y = height;
     ring2.rotation.x = Math.PI / 2;
     g.add(ball, ring, ring2);
   }
@@ -77,12 +171,14 @@ export function createWeaponSystem(scene, camera) {
   viewRig.position.set(0.42, -0.56, -0.78);
   viewRig.scale.setScalar(0.62);
   camera.add(viewRig);
+  const { hand, trim } = buildGlove();
+  viewRig.add(hand);
 
   const fpModels = {
-    bat: buildWeaponMesh('bat', batTex),
-    sledge: buildWeaponMesh('sledge', batTex),
-    crowbar: buildWeaponMesh('crowbar', batTex),
-    launcher: buildWeaponMesh('launcher', batTex),
+    bat: buildWeaponMesh('bat', batTex, true),
+    sledge: buildWeaponMesh('sledge', batTex, true),
+    crowbar: buildWeaponMesh('crowbar', batTex, true),
+    launcher: buildWeaponMesh('launcher', batTex, true),
   };
   Object.values(fpModels).forEach((m) => {
     m.visible = false;
@@ -175,7 +271,11 @@ export function createWeaponSystem(scene, camera) {
   stock.name = 'stock';
   stock.add(head, visor, helmStripe);
   playerRig.add(torso, shL, shR, backPack, stripe, legL, legR, stock, armPivot, armL);
-  playerRig.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+  playerRig.traverse((part) => {
+    if (!part.isMesh) return;
+    part.castShadow = part.receiveShadow = true;
+    part.userData.fullLighting = true;
+  });
   scene.add(playerRig);
 
   let activeId = 'bat';
@@ -255,6 +355,7 @@ export function createWeaponSystem(scene, camera) {
 
     // First-person viewmodel animation
     viewRig.visible = !showTP;
+    trailMesh.visible = !showTP && trailMat.opacity > 0;
     const bob = Math.min(1, moveSpeed / 4.5);
     const bobX = Math.cos(elapsed * 8.5) * 0.015 * bob;
     const bobY = Math.abs(Math.sin(elapsed * 8.5)) * 0.018 * bob;
@@ -271,8 +372,10 @@ export function createWeaponSystem(scene, camera) {
       viewRig.rotation.set(-0.24 + pull * 0.35, -0.35 - pull * 0.4, -0.14 - pull * 0.28);
       armPivot.rotation.set(0.35 + pull * 0.5, -0.35 * pull, 0);
     } else {
-      viewRig.position.set(0.44 * xFactor + bobX, -0.54 + bobY, -0.78 - zExtra);
-      viewRig.rotation.set(-0.34, -0.22, 0.26);
+      viewRig.position.set(0.46 * xFactor + bobX, -0.506 + bobY, -0.77 - zExtra);
+      // Tilt the barrel away from the reticle in portrait, especially when
+      // holding the wide hammer head in front of another player.
+      viewRig.rotation.set(-0.34, -0.22, 0.26 * xFactor - 0.115 * (1 - xFactor));
       armPivot.rotation.set(Math.sin(elapsed * 8.5) * 0.12 * bob, 0, 0);
     }
 
@@ -311,6 +414,7 @@ export function createWeaponSystem(scene, camera) {
     setWeapon,
     setPlayerColor(color, operator = null) {
       equipOperator(playerRig, operator);
+      trim.color.set(color || '#d2ff47');
       helmetMat.color.set(color || '#f33919');
       limeAccent.color.set(color || '#d2ff47');
       limeAccent.emissive.set(color || '#a4d91a');

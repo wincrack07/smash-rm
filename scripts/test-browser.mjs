@@ -54,7 +54,10 @@ async function client(mobile, lang) {
       await touch('touchMove', -32);
       release = () => touch('touchEnd');
     } else {
-      await page.mouse.move(555, 370);
+      if (!await page.evaluate(() => Boolean(document.pointerLockElement))) {
+        await page.mouse.click(555, 370);
+      }
+      await page.waitForFunction(() => document.pointerLockElement?.id === 'screen');
       await page.keyboard.down('w');
       release = () => page.keyboard.up('w');
     }
@@ -133,11 +136,13 @@ try {
   await a.waitForFunction(() => document.querySelector('#life-label').textContent !== 'Vida 100');
   console.log('OK · desktop movement and touch joystick, mobile hit', await text(a, '#life-label'));
   await a.keyboard.press('2');
-  await a.mouse.click(555, 370);
+  await a.mouse.down();
+  await a.mouse.up();
   await b.waitForFunction(() => document.querySelector('#life-label').textContent !== 'HP 100');
   await capture(b, 'vs-hit');
   await a.waitForTimeout(650);
-  await a.mouse.click(555, 370);
+  await a.mouse.down();
+  await a.mouse.up();
   await a.waitForFunction(() => document.querySelector('#ko-count').textContent.startsWith('1/'));
   await capture(a, 'vs-ko');
   await b.waitForFunction(() => ['Shield', 'HP 100'].includes(document.querySelector('#life-label').textContent));
@@ -147,7 +152,8 @@ try {
   assert.deepEqual(combat(host), combat(guest));
   console.log('OK · desktop hit, KO, respawn and matching combat events');
 
-  await a.click('#room-hud');
+  await a.keyboard.press('Escape');
+  await a.waitForFunction(() => !document.pointerLockElement);
   await a.click('#room-end');
   await Promise.all([visible(a, '#modal-invoice.open'), visible(b, '#modal-invoice.open')]);
   assert.equal(await text(a, '#inv-total'), await text(b, '#inv-total'));

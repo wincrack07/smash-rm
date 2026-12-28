@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img alt="Motor Three.js WebGL2" src="https://img.shields.io/badge/motor-Three.js%20%C2%B7%20WebGL2-d2ff47?style=flat-square&labelColor=092922">
+  <img alt="Motor Babylon.js WebGL2" src="https://img.shields.io/badge/motor-Babylon.js%20%C2%B7%20WebGL2-d2ff47?style=flat-square&labelColor=092922">
   <img alt="Un solo HTML sin CDNs" src="https://img.shields.io/badge/bundle-1%20HTML%20%C2%B7%200%20CDNs-fcfcf9?style=flat-square&labelColor=092922">
   <img alt="5 cuartos y 37 tipos de objetos 3D" src="https://img.shields.io/badge/cuartos-5%20cuartos%20%C2%B7%2037%20objetos-f33919?style=flat-square&labelColor=092922">
   <a href="LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-d2ff47?style=flat-square&labelColor=092922"></a>
@@ -55,7 +55,7 @@ En **Duelo** todos empiezan con 100 de vida. Usa las armas, los objetos que lanc
 </tr>
 <tr>
 <td><sub><b>Portada editorial.</b> Papel cálido, wordmark inclinado con mosaico fracturado, campo de código/estrés, 5 cuartos y 3 modos de juego.</sub></td>
-<td><sub><b>Modo Noche Neón (<code>N</code>).</b> Piso reflectivo, tiras LED cyan perimetrales, reflejos procedurales PMREM y mazo de demolición completo.</sub></td>
+<td><sub><b>Modo Noche Neón (<code>N</code>).</b> Piso reflectivo, tiras LED cyan perimetrales, reflejos de las ventanas y mazo de demolición completo.</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="assets/screen-photo.png" alt="Modo Foto congelado orbitando al operador con casco rojo y franja lima curva"></td>
@@ -79,11 +79,11 @@ SMASH.RM es una sala de destrucción 3D que funciona en el navegador y adapta la
 | **37 tipos de objetos 3D** | Modelos multi-parte (no cajas simples): monitores ultrawide y CRT con grietas reales al recibir impacto, torres PC RGB, impresoras que disparan hojas, teclados que sueltan teclas, botellas y jarrones `LatheGeometry`, mamparas de vidrio, arcades, guitarras, dispensador de agua, lámparas colgantes y cilindros CO₂ explosivos. |
 | **Física en cadena** | Rompe una mesa o estante para derribar todo lo que está encima; golpea los cilindros rojos CO₂ para activar su siseo y desatar una onda expansiva radial. |
 | **Pools de escombros instanciados** | `InstancedMesh` persistentes para vidrio, astillas de madera, cerámica, restos electrónicos, hojas planeando, chispas aditivas, polvo y marcas de impacto/agua en el piso. |
-| **Día y Noche Neón (`N`)** | Cambio inmediato entre tragaluces de día y tiras LED cyan nocturnas con rascacielos iluminados y reflejos `PMREMGenerator` en calidad alta. |
+| **Día y Noche Neón (`N`)** | Cambio inmediato entre tragaluces de día y tiras LED cyan nocturnas con rascacielos iluminados, materiales reflectantes y sombras dinámicas en Auto y Alta. |
 | **Modo Foto (`F`)** | Congela la explosión, orbita alrededor del operador de casco rojo, salta entre *Acción / Frontal / Detalle / Panorámica* y guarda una captura PNG desde WebGL. |
 | **Mapa del Cuarto (`M`)** | Quita el techo para inspeccionar desde arriba el estado, material y valor de cada objeto restante al pasar el cursor. |
 | **Audio procedural Web Audio** | Sin MP3 externos — foley sintetizado por material (vidrio, cerámica, electrónica, metal, madera, siseo CO₂, explosión) más pulso rítmico reactivo al combo. |
-| **Un solo archivo HTML** | `scripts/build.mjs` empaqueta Three.js, CSS, JS y fuentes `@fontsource` en base64 (`Anton`, `Instrument Sans`, `IBM Plex Mono`) en menos de 1 MB con **0 URLs externas**. |
+| **Un solo archivo HTML** | `scripts/build.mjs` empaqueta Babylon.js, Three.js, CSS, JS y fuentes `@fontsource` en base64 (`Anton`, `Instrument Sans`, `IBM Plex Mono`) en menos de 1 MiB con **0 URLs externas**. |
 
 ---
 
@@ -151,12 +151,14 @@ flowchart TB
 | Moverse / Sprint | `W` `A` `S` `D` o `↑` `↓` + `Shift` |
 | Golpear / Cargar crítico | `Clic izq.` o `Espacio` (mantén hasta anillo lima) |
 | Agarrar objeto / Lanzar bola | `Clic der.` o `T` |
-| Girar cámara | `←` `→`, arrastrar clic der. o `L` (Pointer Lock opcional) |
-| Cambiar arma | `1` `2` `3` `4` |
+| Mirar y apuntar | Mueve el mouse con la mira centrada. `←` y `→` también permiten girar. |
+| Cambiar arma | Rueda del mouse o `1` `2` `3` `4` |
 | Activar Furia ×2 (al 100 %) | `E` |
 | Modo Foto / Mapa / Noche Neón | `F` / `M` / `N` |
 | Cambiar cámara (1ª / 3ª / Panorámica) | `V` |
 | Soltar caja *(modo Libre)* / Reiniciar / Pausa | `G` / `R` / `Esc` o `P` |
+
+Al entrar en una partida en computadora, el juego captura el mouse. Si el navegador pide un clic, ese primer clic solo activa la cámara. **Esc** libera el cursor y abre el menú. **Reanudar** vuelve a capturarlo. En línea la partida continúa mientras el menú está abierto. En **Ajustes → Sensibilidad del mouse** puedes elegir entre 25 % y 250 %. Si el navegador bloquea la captura, arrastra para mirar o pulsa `L` para volver a intentarlo.
 
 En dispositivos táctiles aparecen botones de cristal translúcido (`GOLPE` / `LANZA` / `FURIA`). Los ajustes y récords se guardan en `localStorage`, incluyendo selector de **idioma ES / EN**, sonido, música, movimiento reducido y calidad gráfica (`Auto` / `Alta` / `Baja`).
 
@@ -167,14 +169,14 @@ En dispositivos táctiles aparecen botones de cristal translúcido (`GOLPE` / `L
 ```text
 smash-rm/
 ├── assets/                 # Banners SVG claro/oscuro y capturas verificadas
-├── dist/index.html         # Compilación offline lista para jugar (menos de 1 MB)
+├── dist/index.html         # Compilación offline lista para jugar (menos de 1 MiB)
 ├── scripts/build.mjs       # Bundler esbuild IIFE + fuentes @fontsource en base64
 ├── worker/                 # WebSockets, estado de la sala y combate
 ├── tests/                  # Pruebas de física y reglas
 └── src/
     ├── multiplayer/        # Conexión, avatares, sala de espera y marcador
     ├── characters/         # Colegas de oficina y personajes jugables
-    ├── engine/             # Escena WebGL2, luces Día/Noche PMREM y texturas PBR
+    ├── engine/             # Renderizado con Babylon.js, iluminación y materiales
     ├── props/              # 37 arquetipos 3D compuestos y daño visual con grietas
     ├── rooms/              # Generadores PRNG de los 5 cuartos y cajas sorpresa
     ├── physics/            # Pools InstancedMesh y colapsos/explosiones en cadena
@@ -194,7 +196,9 @@ npm run build   # genera dist/index.html y valida 0 URLs externas
 
 ### Rendimiento en computadora
 
-En **Ajustes → Gráficos**, el modo **Auto** ajusta la resolución 3D al tiempo entre fotogramas. Recupera nitidez cuando la partida se estabiliza y mantiene la mira y el marcador a resolución independiente. **Baja** limita los píxeles y las partículas. **Alta** activa sombras dinámicas y reflejos.
+Babylon.js ThinEngine dibuja la escena WebGL2, las sombras y el arma. Three.js aporta la geometría, las transformaciones y los cálculos que comparten el cliente y el servidor.
+
+En **Ajustes → Gráficos**, **Auto** empieza a resolución nativa en 1080p. Si la carga se mantiene alta, ajusta la iluminación de los objetos y conserva al menos el 88 % de la resolución inicial en cada eje. La mira y el marcador se dibujan a una resolución independiente. **Alta** usa sombras más suaves y un mayor límite de píxeles. **Baja** reduce las partículas y desactiva las sombras para equipos con menos potencia.
 
 Abre [smashroom.dev/?fps=1](https://smashroom.dev/?fps=1) para ver los FPS junto al contador de objetos. En multijugador, el indicador en milisegundos mide la latencia con la sala.
 
@@ -207,6 +211,7 @@ npm test
 # Con el Worker local activo en otra terminal
 npm run test:rooms -- http://127.0.0.1:8787
 npx playwright install --with-deps chromium
+npm run test:desktop
 npm run test:browser -- http://127.0.0.1:8787
 npm run test:browser -- http://127.0.0.1:8787 auto
 ```
@@ -215,4 +220,4 @@ Después de compilar e instalar Chromium, `npm run benchmark` mide una partida l
 
 Tras modificar los modelos, `npm run render:operators` actualiza los retratos antes de compilar. El flujo de GitHub Actions ejecuta las pruebas de reglas, compila y publica la rama `main` mediante el CLI de Cloudflare.
 
-<p align="center"><sub>Licencia MIT · Construido con Three.js, esbuild y @fontsource · Inspirado en <a href="https://www.git.gp/">git.gp</a></sub></p>
+<p align="center"><sub>Licencia MIT · Construido con Babylon.js, Three.js, esbuild y @fontsource · Inspirado en <a href="https://www.git.gp/">git.gp</a></sub></p>

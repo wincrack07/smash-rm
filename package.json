@@ -11,9 +11,11 @@
     "test:rooms": "node scripts/test-rooms.mjs",
     "test:browser": "node scripts/test-browser.mjs",
     "render:operators": "node scripts/render-operators.mjs",
-    "benchmark": "node scripts/benchmark.mjs"
+    "benchmark": "node scripts/benchmark.mjs",
+    "test:desktop": "node scripts/test-desktop.mjs"
   },
   "dependencies": {
+    "@babylonjs/core": "9.40.0",
     "@fontsource/anton": "^5.1.1",
     "@fontsource/ibm-plex-mono": "^5.1.1",
     "@fontsource/instrument-sans": "^5.1.1",

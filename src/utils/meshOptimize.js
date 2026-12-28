@@ -1,19 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// Bake the tint of solid pieces into their vertices so e.g. a head, ears
-// and hair can move together in one draw. Keep metal highlights separate.
-const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.69, metalness: 0.08 });
-const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.29, metalness: 0.78 });
+// Solid parts with different finishes can share one draw. Preserve each
+// piece's color, roughness and metalness on its own vertices.
+const solid = new THREE.MeshStandardMaterial({ vertexColors: true });
 
 function batchMaterial(mat) {
   if (!mat.isMeshStandardMaterial || mat.map || mat.emissiveMap || mat.emissive.getHex() ||
       mat.transparent || mat.vertexColors || mat.side !== THREE.FrontSide || mat.wireframe ||
       mat.normalMap || mat.roughnessMap || mat.metalnessMap || mat.alphaMap || mat.aoMap) return mat;
-  return mat.metalness >= 0.5 ? metal : matte;
+  return solid;
 }
 
-function normalizeGeometry(sourceGeo, relMatrix, tint) {
+function normalizeGeometry(sourceGeo, relMatrix, material) {
   const geo = sourceGeo.clone();
   geo.applyMatrix4(relMatrix);
 
@@ -26,14 +25,20 @@ function normalizeGeometry(sourceGeo, relMatrix, tint) {
   // Retain indexed geometry to avoid shading the same vertex for each triangle.
   if (!geo.index) geo.setIndex(Array.from({ length: pos.count }, (_, i) => i));
   for (const name of Object.keys(geo.attributes)) {
-    if (!['position', 'normal', 'uv', 'color'].includes(name)) {
+    if (!['position', 'normal', 'uv', 'color', 'surface'].includes(name)) {
       geo.deleteAttribute(name);
     }
   }
-  if (tint) {
+  if (material) {
     const colors = new Float32Array(pos.count * 3);
-    for (let i = 0; i < colors.length; i += 3) tint.toArray(colors, i);
+    const surface = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      material.color.toArray(colors, i * 3);
+      surface[i * 2] = material.roughness;
+      surface[i * 2 + 1] = material.metalness;
+    }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('surface', new THREE.BufferAttribute(surface, 2));
   }
 
   if (!geo.getAttribute('normal')) {
@@ -85,7 +90,7 @@ export function mergeGroupMeshes(root, { recursive = true, skip = null, castShad
 
     for (const m of meshes) {
       relMatrix.multiplyMatrices(invRoot, m.matrixWorld);
-      const norm = normalizeGeometry(m.geometry, relMatrix, m.material !== mat && m.material.color);
+      const norm = normalizeGeometry(m.geometry, relMatrix, m.material !== mat && m.material);
       if (!norm) continue;
       geos.push(norm);
       mergedSources.push(m);

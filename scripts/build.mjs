@@ -70,7 +70,8 @@ async function run() {
   }
 
   let js = result.outputFiles[0].text;
-  js = js.replace(/<\/script/gi, '<\\/script');
+  // Normalize trailing spaces in embedded WebGL preprocessor directives.
+  js = js.replace(/^(#define \w+)[ \t]+$/gm, '$1').replace(/<\/script/gi, '<\\/script');
 
   const fontCss = buildFontCss();
   const portraits = fs.readFileSync(path.join(root, 'assets/operators.webp')).toString('base64');

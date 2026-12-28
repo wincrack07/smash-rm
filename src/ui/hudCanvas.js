@@ -193,10 +193,14 @@ export function createHudCanvas(canvas) {
     const aimed = state.rival || state.targetProp;
     const baseR = aimed ? 16 : 11;
     const ringR = baseR - state.charge * 5;
-    ctx.strokeStyle = state.charge >= 0.62 ? '#d2ff47' : state.rival ? '#ff5938' : state.targetProp ? '#f33919' : 'rgba(252,252,249,0.78)';
-    ctx.lineWidth = aimed ? 2.4 : 1.7;
     ctx.beginPath();
     ctx.arc(rx, ry, Math.max(6, ringR), 0, Math.PI * 2);
+    // Keep the reticle readable over a sunlit window or a white monitor.
+    ctx.strokeStyle = 'rgba(5, 25, 25, 0.5)';
+    ctx.lineWidth = aimed ? 4 : 3;
+    ctx.stroke();
+    ctx.strokeStyle = state.charge >= 0.62 ? '#d2ff47' : state.rival ? '#ff5938' : state.targetProp ? '#f33919' : '#fcfcf9';
+    ctx.lineWidth = aimed ? 2.4 : 1.7;
     ctx.stroke();
 
     if (marker > 0) {
@@ -231,6 +235,9 @@ export function createHudCanvas(canvas) {
     ctx.fillStyle = state.charge >= 0.62 ? '#d2ff47' : '#fcfcf9';
     ctx.beginPath();
     ctx.arc(rx, ry, 2.5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(5, 25, 25, 0.7)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
     ctx.fill();
 
     // Target prop mono label (clamped so it never clips off portrait screen edges)

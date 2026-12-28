@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img alt="Three.js WebGL2 engine" src="https://img.shields.io/badge/engine-Three.js%20%C2%B7%20WebGL2-d2ff47?style=flat-square&labelColor=092922">
+  <img alt="Babylon.js WebGL2 engine" src="https://img.shields.io/badge/engine-Babylon.js%20%C2%B7%20WebGL2-d2ff47?style=flat-square&labelColor=092922">
   <img alt="Single HTML bundle with zero CDNs" src="https://img.shields.io/badge/bundle-single%20HTML%20%C2%B7%200%20CDNs-fcfcf9?style=flat-square&labelColor=092922">
   <img alt="5 rooms and 37 prop types" src="https://img.shields.io/badge/rooms-5%20rooms%20%C2%B7%2037%20props-f33919?style=flat-square&labelColor=092922">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-d2ff47?style=flat-square&labelColor=092922"></a>
@@ -55,7 +55,7 @@ In **Versus**, everyone starts with 100 HP. Score KOs with melee weapons, steel 
 </tr>
 <tr>
 <td><sub><b>Editorial landing.</b> Warm paper sheet, slanted fractured-tile wordmark, stress seed input, 5 room presets, and 3 game modes.</sub></td>
-<td><sub><b>Neon Night mode (<code>N</code>).</b> Reflective wet-concrete floor, cyan LED perimeter rails, procedural PMREM reflections, and the forged sledgehammer.</sub></td>
+<td><sub><b>Neon Night mode (<code>N</code>).</b> Reflective wet-concrete floor, cyan LED perimeter rails, window reflections, and the forged sledgehammer.</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="assets/screen-photo.png" alt="SMASH.RM frozen Photo Mode orbiting the red-helmeted operator with curved lime stripe"></td>
@@ -79,11 +79,11 @@ SMASH.RM is a self-contained browser smashroom built for crisp game feel, high f
 | **37 types of 3D props** | Composite meshes (never plain boxes): dual ultrawide & CRT monitors that swap to cracked screens on impact, RGB PC towers, printers that burst fluttering pages, mechanical keyboards that scatter keycaps, `LatheGeometry` bottles & vases, glass walls, arcades, guitars, water coolers, hanging lamps, and explosive CO₂ canisters. |
 | **Chain-reaction physics** | Shatter a glass table or shelf to drop everything resting on it; smash red CO₂ canisters to trigger a hissing fuse and a radial blast wave that wipes the cluster. |
 | **Instanced debris pools** | Persistent `InstancedMesh` pools for glass shards, wood splinters, ceramic chunks, tech bits, aerodynamic fluttering paper, additive sparks, dust puffs, and floor scorch/water decals. |
-| **Day & Neon Night (`N`)** | Instant swap between daylight skylight shafts and dusk neon cyan rails with glowing city towers and procedural `PMREMGenerator` reflections on High. |
+| **Day & Neon Night (`N`)** | Instant swap between daylight and dusk with cyan rails, a glowing skyline, reflective surfaces and dynamic shadows in Auto and High. |
 | **Photo Mode (`F`)** | Freeze the scene mid-explosion, orbit freely around the red-helmeted operator, jump across *Action / Front / Detail / Wide* presets, and save a PNG straight from WebGL. |
 | **Room Map (`M`)** | Strips the ceiling for a top-down tactical view showing every remaining intact prop, material, value, and damage state on hover. |
 | **Procedural Web Audio** | Zero external MP3s — synthesized material foley for glass cascades, ceramic snaps, electrical zaps, metallic clangs, CO₂ hiss, explosions, and a combo-reactive industrial pulse. |
-| **Single-file bundle** | `scripts/build.mjs` compiles Three.js, CSS, JS, and base64-inlined `@fontsource` fonts (`Anton`, `Instrument Sans`, `IBM Plex Mono`) into a single HTML file under 1 MB with **0 external URLs**. |
+| **Single-file bundle** | `scripts/build.mjs` compiles Babylon.js, Three.js, CSS, JS, and base64-inlined `@fontsource` fonts (`Anton`, `Instrument Sans`, `IBM Plex Mono`) into a single HTML file under 1 MiB with **0 external URLs**. |
 
 ---
 
@@ -151,12 +151,14 @@ flowchart TB
 | Move / Sprint | `W` `A` `S` `D` or `↑` `↓` + `Shift` |
 | Swing / Charge critical | `Left Click` or `Space` (hold until ring turns lime) |
 | Pick up prop / Throw steel ball | `Right Click` or `T` |
-| Rotate camera | `←` `→`, right-drag, or `L` (optional Pointer Lock) |
-| Switch weapon | `1` `2` `3` `4` |
+| Look and aim | Move the mouse with the reticle centered. `←` and `→` also turn the camera. |
+| Switch weapon | Mouse wheel or `1` `2` `3` `4` |
 | Activate Fury ×2 (at 100%) | `E` |
 | Photo Mode / Room Map / Neon Night | `F` / `M` / `N` |
 | Camera view (1st / 3rd / Wide) | `V` |
 | Drop supply crate *(Free mode)* / Restart / Pause | `G` / `R` / `Esc` or `P` |
+
+On desktop, the game captures the mouse when you enter a match. If your browser needs a click, the first click only activates the camera. **Esc** releases the cursor and opens the menu. **Resume** captures it again. Online rounds continue with the menu open. Choose 25% to 250% under **Settings → Mouse sensitivity**. If your browser blocks capture, drag to look or press `L` to retry.
 
 Touch devices automatically get translucent glass action pads (`SMASH` / `THROW` / `FURY`). Settings persist in `localStorage` and include **ES / EN language switching**, audio/music toggles, reduced motion, and graphics presets (`Auto` / `High` / `Low`).
 
@@ -167,14 +169,14 @@ Touch devices automatically get translucent glass action pads (`SMASH` / `THROW`
 ```text
 smash-rm/
 ├── assets/                 # Light/dark SVG banners & verified screenshots
-├── dist/index.html         # Ready-to-play single-file offline build (under 1 MB)
+├── dist/index.html         # Ready-to-play single-file offline build (under 1 MiB)
 ├── scripts/build.mjs       # esbuild IIFE bundler + base64 @fontsource inliner
 ├── worker/                 # WebSockets, room state and combat
 ├── tests/                  # Physics and game rules
 └── src/
     ├── multiplayer/        # Connection, avatars, lobby and leaderboard
     ├── characters/         # Coworkers and playable characters
-    ├── engine/             # WebGL2 scene, Day/Night PMREM lighting & PBR canvas textures
+    ├── engine/             # Babylon.js rendering, day/night lighting and materials
     ├── props/              # 37 multi-part 3D prop archetypes & crack damage states
     ├── rooms/              # Seeded PRNG layouts for all 5 rooms + supply crate drops
     ├── physics/            # InstancedMesh debris pools & vertical/blast chain reactions
@@ -194,7 +196,9 @@ npm run build   # outputs dist/index.html and verifies 0 external URLs
 
 ### Desktop performance
 
-Under **Settings → Graphics**, **Auto** adjusts 3D resolution to frame times. It restores detail after sustained smooth play and keeps the reticle and scoreboard at an independent resolution. **Low** limits pixels and particles. **High** enables dynamic shadows and reflections.
+Babylon.js ThinEngine renders the WebGL2 scene, shadows and first-person weapon. Three.js provides model geometry, transforms and math shared by the client and server.
+
+In **Settings → Graphics**, **Auto** starts at native resolution at 1080p. Under sustained load it adjusts object lighting and keeps at least 88% of the initial resolution on each axis. The reticle and scoreboard render independently. **High** uses softer shadows and a higher pixel budget. **Low** reduces particle counts and disables shadows for slower devices.
 
 Open [smashroom.dev/?fps=1](https://smashroom.dev/?fps=1) to show FPS next to the object counter. The multiplayer indicator in milliseconds measures round-trip latency to the room.
 
@@ -207,6 +211,7 @@ npm test
 # With the local Worker running in another terminal
 npm run test:rooms -- http://127.0.0.1:8787
 npx playwright install --with-deps chromium
+npm run test:desktop
 npm run test:browser -- http://127.0.0.1:8787
 npm run test:browser -- http://127.0.0.1:8787 auto
 ```
@@ -215,4 +220,4 @@ After building and installing Chromium, `npm run benchmark` measures an offline 
 
 After editing the models, run `npm run render:operators` to refresh the portraits before building. GitHub Actions runs the game rules tests, builds and deploys `main` using the Cloudflare CLI.
 
-<p align="center"><sub>MIT License · Built with Three.js, esbuild, and @fontsource · Inspired by <a href="https://www.git.gp/">git.gp</a></sub></p>
+<p align="center"><sub>MIT License · Built with Babylon.js, Three.js, esbuild, and @fontsource · Inspired by <a href="https://www.git.gp/">git.gp</a></sub></p>

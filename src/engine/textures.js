@@ -20,13 +20,30 @@ function finalizeTexture(canvas, { repeatX = 1, repeatY = 1, srgb = true, anisot
   return tex;
 }
 
+// Bake horizontal slopes and roughness into one RGB texture. One lookup per
+// floor pixel handles the tile seams, aggregate and worn patches together.
+export function packFloorDetail(height, roughness, options) {
+  const { width: w, height: h } = height.canvas;
+  const pixels = height.getImageData(0, 0, w, h).data;
+  const packed = roughness.getImageData(0, 0, w, h);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = (y * w + x) * 4;
+      packed.data[i] = 128 + pixels[i - 4] - pixels[i + 4];
+      packed.data[i + 1] = 128 + pixels[i - w * 4] - pixels[i + w * 4];
+    }
+  }
+  roughness.putImageData(packed, 0, 0);
+  return finalizeTexture(roughness.canvas, { ...options, anisotropy: 1, srgb: false });
+}
+
 export function createFloorTextures(isNight = false) {
   const size = 1024;
   const outSize = 512;
   const scale = outSize / size;
   const { canvas, ctx } = makeCanvas(outSize, outSize);
-  const { canvas: rCanvas, ctx: rCtx } = makeCanvas(outSize, outSize);
-  const { canvas: bCanvas, ctx: bCtx } = makeCanvas(outSize, outSize);
+  const { ctx: rCtx } = makeCanvas(outSize, outSize);
+  const { ctx: bCtx } = makeCanvas(outSize, outSize);
   ctx.scale(scale, scale);
   rCtx.scale(scale, scale);
   bCtx.scale(scale, scale);
@@ -156,8 +173,7 @@ export function createFloorTextures(isNight = false) {
 
   return {
     map: finalizeTexture(canvas, { srgb: true }),
-    roughnessMap: finalizeTexture(rCanvas, { srgb: false }),
-    bumpMap: finalizeTexture(bCanvas, { srgb: false }),
+    normalMap: packFloorDetail(bCtx, rCtx),
   };
 }
 
@@ -230,72 +246,6 @@ export function createWallTexture(seedLabel = 'BAY 01', isNight = false) {
   ctx.fillStyle = '#f33919';
   for (let i = 0; i < 3; i++) {
     ctx.fillRect(w - 110 + i * 24, 72, 12, 54);
-  }
-
-  return finalizeTexture(canvas, { srgb: true });
-}
-
-export function createSkylineWindowTexture(isNight = false) {
-  const w = 1024;
-  const h = 512;
-  const { canvas, ctx } = makeCanvas(512, 256);
-  ctx.scale(0.5, 0.5);
-  const rng = createRng(isNight ? 8808 : 8801);
-
-  // Horizon sky gradient
-  const grad = ctx.createLinearGradient(0, 0, 0, h);
-  if (isNight) {
-    grad.addColorStop(0, '#07131c');
-    grad.addColorStop(0.58, '#17233a');
-    grad.addColorStop(0.84, '#4c324a');
-    grad.addColorStop(1, '#092427');
-  } else {
-    grad.addColorStop(0, '#bcd1cc');
-    grad.addColorStop(0.6, '#d9e3dc');
-    grad.addColorStop(1, '#8fb4aa');
-  }
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-
-  // Distant emerald-glass towers inspired directly by git.gp commit skyline
-  const count = 18;
-  for (let i = 0; i < count; i++) {
-    const bw = 46 + rng() * 58;
-    const bx = i * 58 - 10 + (rng() - 0.5) * 14;
-    const bh = 160 + rng() * 290;
-    const by = h - bh;
-
-    ctx.fillStyle = isNight ? '#09232a' : (i % 3 === 0 ? '#1b6d55' : '#2f8268');
-    ctx.fillRect(bx, by, bw, bh);
-
-    // Concrete structural fin
-    ctx.fillStyle = isNight ? '#1b353c' : '#b2bcad';
-    ctx.fillRect(bx + 4, by, 5, bh);
-
-    // Window grid
-    const cols = Math.max(3, Math.floor((bw - 12) / 11));
-    const rows = Math.floor((bh - 16) / 14);
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const wx = bx + 12 + c * 10;
-        const wy = by + 10 + r * 14;
-        if (isNight) {
-          const lit = rng();
-          if (lit > 0.72) ctx.fillStyle = '#ffe1a6';
-          else if (lit > 0.56) ctx.fillStyle = '#57f2ff';
-          else ctx.fillStyle = 'rgba(20,58,66,0.65)';
-        } else {
-          ctx.fillStyle = rng() > 0.45 ? 'rgba(210,242,230,0.42)' : 'rgba(12,52,42,0.38)';
-        }
-        ctx.fillRect(wx, wy, 7, 9);
-      }
-    }
-
-    // Subtle cyan roof trim at night
-    if (isNight) {
-      ctx.fillStyle = rng() > 0.4 ? '#2cf2ff' : '#d2ff47';
-      ctx.fillRect(bx, by, bw, 3);
-    }
   }
 
   return finalizeTexture(canvas, { srgb: true });
@@ -565,31 +515,37 @@ export function createPaperTexture(seedText = 'MEMO') {
 }
 
 export function createBatTexture() {
-  const w = 512;
-  const h = 256;
+  const w = 384,
+    h = 640;
   const { canvas, ctx } = makeCanvas(w, h);
-  const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, '#eef2ef');
-  grad.addColorStop(0.5, '#b4beb9');
-  grad.addColorStop(1, '#dce2de');
+  const grad = ctx.createLinearGradient(0, 0, w, 0);
+  grad.addColorStop(0, '#456170');
+  grad.addColorStop(0.32, '#d7dedc');
+  grad.addColorStop(0.53, '#ffffff');
+  grad.addColorStop(0.78, '#8398a1');
+  grad.addColorStop(1, '#456170');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
-
-  // Racing red band + SMASH.RM logo like git.gp rear wing
-  ctx.fillStyle = '#092922';
-  ctx.fillRect(120, 0, 260, h);
-  ctx.fillStyle = '#f33919';
-  ctx.fillRect(102, 0, 18, h);
-  ctx.fillRect(380, 0, 18, h);
+  ctx.fillStyle = '#12232c';
+  ctx.fillRect(0, 74, w, h - 162);
+  ctx.fillStyle = '#ff4323';
+  ctx.fillRect(0, 36, w, 24);
+  ctx.fillRect(0, h - 68, w, 15);
   ctx.fillStyle = '#d2ff47';
-  ctx.fillRect(94, 0, 8, h);
-  ctx.fillRect(398, 0, 8, h);
-
-  ctx.fillStyle = '#fcfcf9';
-  ctx.font = '700 44px "Anton", sans-serif';
+  ctx.fillRect(0, 88, w, 9);
+  ctx.fillRect(0, h - 118, w, 15);
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = '#f7fbf8';
+  ctx.font = '900 76px "Arial", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('||| SMASH.RM |||', 250, h / 2);
+  ctx.fillText('SMASH', -12, 0, 300);
+  ctx.transform(1, 0, -0.25, 1, 0, 0);
+  ctx.fillStyle = '#d2ff47';
+  for (let i = 0; i < 3; i++) ctx.fillRect(123 + i * 23, -29, 13, 58);
+  ctx.restore();
 
   return finalizeTexture(canvas, { srgb: true });
 }
