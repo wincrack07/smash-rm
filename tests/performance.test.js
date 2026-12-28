@@ -6,6 +6,8 @@ import { createFastLighting } from '../src/engine/fastLighting.js';
 import { InstancedPool } from '../src/physics/debrisSystem.js';
 import { mergeGroupMeshes } from '../src/utils/meshOptimize.js';
 import { createPropInstances } from '../src/props/propInstances.js';
+import { slidePastRivals } from '../src/multiplayer/avatars.js';
+import { POSE_INTERVAL_MS } from '../src/multiplayer/protocol.js';
 
 test('automatic resolution ignores isolated stalls, drops under load and recovers gradually', () => {
   const quality = createAutoQuality();
@@ -30,6 +32,75 @@ test('automatic resolution ignores isolated stalls, drops under load and recover
   feed(15, 1 / 30);
   quality.reset();
   assert.equal(quality.scale, 1);
+});
+
+test('two opponents rushing head-on stay in front of each other at low frame rates', () => {
+  const a = { x: 0, z: 4.55, hp: 100, moveX: 0, moveZ: -0.88 };
+  const b = { x: 0, z: -4.55, hp: 100, moveX: 0, moveZ: 0.84 };
+  for (let i = 0; i < 20; i++) {
+    const keyboard = new THREE.Vector3(0, 0, -0.88);
+    const joystick = new THREE.Vector3(0, 0, 0.84);
+    slidePastRivals(a, keyboard, [b], 0.1, 80);
+    slidePastRivals(b, joystick, [a], 0.1, 80);
+    a.z += keyboard.z;
+    b.z += joystick.z;
+    assert.ok(a.z - b.z > 1.04);
+  }
+  assert.ok(a.z - b.z < 1.1);
+  // A rounded peer pose slightly off axis must not turn forward into strafe.
+  b.x = 0.001;
+  for (let i = 0; i < 60; i++) {
+    const forward = new THREE.Vector3(0, 0, -0.6);
+    slidePastRivals(a, forward, [b], 0.1, 80);
+    a.x += forward.x;
+    a.z += forward.z;
+  }
+  assert.equal(a.x, 0);
+  assert.ok(a.z - b.z > 1.04);
+  b.x = 0;
+  const strafe = new THREE.Vector3(0.4, 0, -0.4);
+  slidePastRivals(a, strafe, [b], 0.1, 80);
+  assert.equal(strafe.x, 0.4);
+  assert.ok(Math.abs(strafe.z) < 0.001);
+  const retreat = new THREE.Vector3(0, 0, 0.5);
+  slidePastRivals(a, retreat, [b], 0.1, 80);
+  assert.equal(retreat.z, 0.5);
+  b.hp = 0;
+  const advance = new THREE.Vector3(0, 0, -0.5);
+  slidePastRivals(a, advance, [b], 0.1, 80);
+  assert.equal(advance.z, -0.5);
+});
+
+test('sprinting into delayed poses keeps rivals visible without slowing a chase', () => {
+  for (const frameMs of [8, 16, 33, 50, 100]) {
+    for (const latency of [40, 100, 150, 200]) {
+      const player = { x: 0, z: 4.55 };
+      // The opponent mirrors the same dash. Its position is sampled over
+      // the wire and delivered later, rather than read every render frame.
+      const peer = { x: 0, z: -4.55, hp: 100, moveX: 0, moveZ: 0 };
+      const pending = [];
+      let sent = 0;
+      for (let now = frameMs; now <= 1600; now += frameMs) {
+        while (pending.length && pending[0].arrival <= now) {
+          const { z } = pending.shift();
+          peer.moveZ = z - peer.z;
+          peer.z = z;
+        }
+        const step = new THREE.Vector3(0, 0, -11 * frameMs / 1000);
+        slidePastRivals(player, step, [peer], frameMs / 1000, latency);
+        player.z += step.z;
+        assert.ok(2 * player.z > 0.52, 'rival entered the camera at ' + frameMs + 'ms, ping ' + latency);
+        if (now - sent >= POSE_INTERVAL_MS) {
+          pending.push({ arrival: now + latency, z: -player.z });
+          sent = now;
+        }
+      }
+      assert.ok(2 * player.z < 1.1, 'failed to reach rival');
+    }
+  }
+  const chase = new THREE.Vector3(0, 0, -0.176);
+  slidePastRivals({ x: 0, z: 3 }, chase, [{ x: 0, z: 0, hp: 100, moveX: 0, moveZ: -0.3 }], 0.016, 200);
+  assert.equal(chase.z, -0.176);
 });
 
 test('batching indexed and non-indexed pieces keeps local bounds, colors and independent surfaces', () => {

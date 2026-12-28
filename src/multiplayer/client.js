@@ -4,7 +4,7 @@ import { createCombatEffects } from './combatEffects.js';
 import { createAvatars } from './avatars.js';
 import { createRoomUi } from './roomUi.js';
 import { MP_COPY } from './copy.js';
-import { rounded, normalizeCode, validCode, ROUND_MS, MAX_DROPS } from './protocol.js';
+import { rounded, normalizeCode, validCode, ROUND_MS, MAX_DROPS, POSE_INTERVAL_MS } from './protocol.js';
 import { spawnSupplyDrop } from '../rooms/roomLayouts.js';
 
 export function createMultiplayer({
@@ -12,6 +12,7 @@ export function createMultiplayer({
   warmRoom, loadRoom, setScreen, finishRun, showToast, applyCopy, furyEffects,
 }) {
   let room = null, self = null, previousPose = null, lastSent = 0;
+  let latencyMs = 80;
   const avatars = createAvatars(scene, weapons);
   const effects = createCombatEffects({ state, weapons, hud, env, debris, sound, haptic });
   const countdown = document.getElementById('countdown');
@@ -21,7 +22,7 @@ export function createMultiplayer({
   const net = createConnection({
     onMessage,
     onStatus: (key) => ui.status(key),
-    onLatency: (ms) => ui.latency(ms),
+    onLatency(ms) { latencyMs = ms; ui.latency(ms); },
     onError(reason) {
       if (room) {
         const code = room.code;
@@ -236,7 +237,7 @@ export function createMultiplayer({
   function update(dt, now) {
     if (room?.phase !== 'playing') return;
     avatars.update(dt, net.now(), camera, state.reducedMotion);
-    if (state.screen !== 'playing' || !ready() || now - lastSent < 48) return;
+    if (state.screen !== 'playing' || !ready() || now - lastSent < POSE_INTERVAL_MS) return;
     const next = pose();
     lastSent = now;
     if (previousPose && next.every((v, i) => previousPose[i] === v)) return;
@@ -265,6 +266,7 @@ export function createMultiplayer({
 
   return {
     init, leave, clock, update, start, drop, attack, ready, target, translate: ui.translate,
+    slide(step, dt) { if (room?.combat) avatars.slide(state.playerPos, step, dt, latencyMs); },
     turnHint: () => room?.combat && me().hp > 0 && avatars.turnHint(camera),
     charge: () => send('charge'), fury: () => send('fury'),
     get active() { return Boolean(room); },

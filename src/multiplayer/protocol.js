@@ -6,6 +6,7 @@ export const MAX_PLAYERS = COLORS.length;
 export const MAX_DROPS = 12;
 export const COUNTDOWN_MS = 3000;
 export const ROUND_MS = 60000;
+export const POSE_INTERVAL_MS = 48;
 
 export function normalizeCode(value) {
   return value.toUpperCase().replace(/[\s-]/g, '');

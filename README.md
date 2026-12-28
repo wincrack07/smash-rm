@@ -208,6 +208,7 @@ npm test
 npm run test:rooms -- http://127.0.0.1:8787
 npx playwright install --with-deps chromium
 npm run test:browser -- http://127.0.0.1:8787
+npm run test:browser -- http://127.0.0.1:8787 auto
 ```
 
 After building and installing Chromium, `npm run benchmark` measures an offline office run with a hammer strike, walking, and turns. It also accepts another build and graphics preset, for example `npm run benchmark -- dist/index.html low`. The default renderer is SwiftShader. Set `SMASH_NATIVE_GL=1` to let Chromium choose the graphics device. Compare builds in the same environment.

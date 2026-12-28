@@ -1,6 +1,35 @@
 import * as THREE from 'three';
 import { equipOperator } from '../characters/operators.js';
-import { COLORS } from './protocol.js';
+import { COLORS, POSE_INTERVAL_MS } from './protocol.js';
+
+// If both players rush, allow for the time until a fresh pose arrives.
+// Otherwise a fast client can spend half the gap multiple times against
+// the same stale position. Chasing, strafing and retreat stay responsive.
+export function slidePastRivals(position, step, opponents, dt, latencyMs) {
+  const delay = (POSE_INTERVAL_MS + Math.min(latencyMs, 200)) / 1000;
+  const share = Math.min(0.5, dt / (dt + 2 * delay));
+  for (const opponent of opponents) {
+    if (!opponent.hp) continue;
+    const dx = opponent.x - position.x, dz = opponent.z - position.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 0.001) continue;
+    const approach = (step.x * dx + step.z * dz) / distance;
+    const closing = dx * opponent.moveX + dz * opponent.moveZ < 0;
+    const allowance = Math.max(0, distance - 1.05) * (closing ? share : 0.5);
+    if (approach <= allowance) continue;
+    // A tiny sideways component from rounded network poses would otherwise
+    // grow every frame until holding forward alone makes us orbit the rival.
+    const sideways = (step.x * dz - step.z * dx) / distance;
+    if (Math.abs(sideways) < approach * 0.04) {
+      step.x *= allowance / approach;
+      step.z *= allowance / approach;
+      continue;
+    }
+    const excess = (approach - allowance) / distance;
+    step.x -= dx * excess;
+    step.z -= dz * excess;
+  }
+}
 
 function nameplate(name, color) {
   const canvas = document.createElement('canvas');
@@ -69,7 +98,7 @@ export function createAvatars(scene, weapons) {
     scene.add(rig);
     const peer = {
       rig, label, shield, helmet, stripe, arm: part('arm'), legs: [part('legL'), part('legR')],
-      models: part('weapons').children, swingLeft: 0, stride: 0, ...p,
+      models: part('weapons').children, swingLeft: 0, stride: 0, moveX: 0, moveZ: 0, moveAge: 0, ...p,
     };
     peers.set(p.id, peer);
     return peer;
@@ -101,6 +130,7 @@ export function createAvatars(scene, weapons) {
       if (!peer.hp && p.hp) {
         peer.rig.position.set(p.x, 0, p.z);
         peer.rig.rotation.y = p.yaw;
+        peer.moveX = peer.moveZ = 0;
       }
       Object.assign(peer, p);
     }
@@ -108,7 +138,11 @@ export function createAvatars(scene, weapons) {
 
   function pose(id, values) {
     const peer = peers.get(id);
-    if (peer) [peer.x, peer.z, peer.yaw, peer.pitch, peer.weapon] = values;
+    if (!peer) return;
+    peer.moveX = values[0] - peer.x;
+    peer.moveZ = values[1] - peer.z;
+    peer.moveAge = 0;
+    [peer.x, peer.z, peer.yaw, peer.pitch, peer.weapon] = values;
   }
 
   function swing(id, values) {
@@ -125,6 +159,9 @@ export function createAvatars(scene, weapons) {
     for (const peer of peers.values()) {
       const { rig, legs, arm, label, stripe, shield } = peer;
       if (!peer.hp) { rig.visible = false; continue; }
+      // Stationary clients stop sending poses entirely.
+      peer.moveAge += dt;
+      if (peer.moveAge > 0.2) peer.moveX = peer.moveZ = 0;
       shield.visible = now < peer.shieldUntil;
       shield.position.y = reducedMotion ? 0.05 : 0.12 + 1.5 * (0.5 + 0.5 * Math.sin(now / 110));
       const dx = peer.x - rig.position.x, dz = peer.z - rig.position.z;
@@ -200,5 +237,8 @@ export function createAvatars(scene, weapons) {
     weapons.setPlayerColor(null);
   }
 
-  return { setRoster, pose, swing, update, target, turnHint, clear };
+  return {
+    setRoster, pose, swing, update, target, turnHint, clear,
+    slide: (position, step, dt, latencyMs) => slidePastRivals(position, step, peers.values(), dt, latencyMs),
+  };
 }

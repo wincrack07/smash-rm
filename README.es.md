@@ -208,6 +208,7 @@ npm test
 npm run test:rooms -- http://127.0.0.1:8787
 npx playwright install --with-deps chromium
 npm run test:browser -- http://127.0.0.1:8787
+npm run test:browser -- http://127.0.0.1:8787 auto
 ```
 
 Después de compilar e instalar Chromium, `npm run benchmark` mide una partida local en la oficina con un golpe de mazo, movimiento y giros. También acepta otro archivo y nivel de calidad, por ejemplo `npm run benchmark -- dist/index.html low`. La prueba usa SwiftShader por defecto. La variable `SMASH_NATIVE_GL=1` permite que Chromium elija el dispositivo gráfico. Compara versiones en el mismo entorno.

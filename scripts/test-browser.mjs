@@ -5,11 +5,15 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 
 const url = new URL(process.argv[2] || 'http://127.0.0.1:8787/');
+const graphics = process.argv[3] || 'low';
+assert.ok(['auto', 'low', 'high'].includes(graphics));
 const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'],
 });
 const errors = [];
 const directory = process.env.SMASH_SCREENSHOTS;
+const positions = [null, null];
+const contact = Promise.withResolvers();
 async function capture(page, label) {
   if (directory) await page.screenshot({ path: join(directory, label + '.png') });
 }
@@ -21,27 +25,25 @@ async function client(mobile, lang) {
   });
   page.setDefaultTimeout(45000);
   page.on('pageerror', (err) => { errors.push(err.message); console.error(err); });
-  await page.addInitScript((lang) => {
-    localStorage.setItem('smash_rm_settings_v1', JSON.stringify({ sound: false, graphics: 'low', lang }));
-  }, lang);
+  await page.addInitScript(({ lang, graphics }) => {
+    localStorage.setItem('smash_rm_settings_v1', JSON.stringify({ sound: false, graphics, lang }));
+  }, { lang, graphics });
   const incoming = [];
-  let moving;
   page.on('websocket', (ws) => {
     ws.on('framereceived', ({ payload }) => incoming.push(JSON.parse(payload)));
     ws.on('framesent', ({ payload }) => {
       const msg = JSON.parse(payload);
-      if (msg.type === 'move' && moving) moving(msg.pose[1]);
+      if (msg.type !== 'move') return;
+      positions[mobile ? 1 : 0] = msg.pose;
+      const [a, b] = positions;
+      if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 2) contact.resolve();
     });
   });
 
-  // Stop at a position reported by the game instead of assuming a frame rate.
+  // Approach each other, even when the two devices reach the center at
+  // different times. Hold forward a few more frames to exercise contact.
   async function approach() {
     let release;
-    const reached = new Promise((resolve) => {
-      moving = (z) => {
-        if ((mobile ? -z : z) <= 1.12) { moving = null; resolve(); }
-      };
-    });
     if (mobile) {
       const cdp = await page.context().newCDPSession(page);
       const { x, y, width, height } = await page.locator('#touch-joy').boundingBox();
@@ -58,9 +60,10 @@ async function client(mobile, lang) {
     }
     let timer;
     try {
-      await Promise.race([reached, new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('No movement from ' + lang)), 45000);
+      await Promise.race([contact.promise, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Players did not meet: ' + JSON.stringify(positions))), 45000);
       })]);
+      await frames(page, 3);
     } finally {
       clearTimeout(timer);
       await release();
@@ -122,6 +125,8 @@ try {
   assert.equal(await b.getAttribute('#my-operator', 'data-character'), 'echo');
   await Promise.all([host.approach(), guest.approach()]);
   await Promise.all([frames(a, 4), frames(b, 4)]);
+  assert.ok(positions[0][1] > positions[1][1], 'Players ran through each other');
+  assert.ok(positions[0][1] < 4.55 && positions[1][1] > -4.55, 'Both players must advance');
   await capture(a, 'vs-host');
   await capture(b, 'vs-guest');
   await b.tap('#touch-smash');

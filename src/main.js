@@ -1489,10 +1489,11 @@ function loop(now) {
 
     if (multiplayer.active && !multiplayer.ready()) speed = 0;
     let moveMag = 0;
-    if (tmpMove.lengthSq() > 0.001) {
+    if (speed > 0 && tmpMove.lengthSq() > 0.001) {
       tmpMove.normalize().multiplyScalar(speed * dt);
+      multiplayer.slide(tmpMove, dt);
       state.playerPos.add(tmpMove);
-      moveMag = speed;
+      moveMag = tmpMove.length() / dt;
     }
 
     // Keep player inside demolition bay
