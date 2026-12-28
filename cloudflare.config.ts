@@ -7,6 +7,7 @@ export default defineConfig({
 		entrypoint: "./worker/index.js",
 		exports: {
 			SmashRoom: exports.durableObject({ storage: "sqlite" }),
+			GlobalLeaderboardDO: exports.durableObject({ storage: "sqlite" }),
 		},
 		compatibilityDate: "2026-04-01",
 		workersDev: true,
