@@ -10,6 +10,15 @@ import { createSoundEngine } from './audio/soundEngine.js';
 import { createHudCanvas } from './ui/hudCanvas.js';
 import { ROOM_PRESETS, GAME_MODES, COPY } from './utils/i18n.js';
 import { createOfficeCharacters, CHARACTER_DEFS, saveCharacterNames } from './characters/officeCharacters.js';
+import {
+  loadCustomPersona,
+  saveCustomPersona,
+  processPhotoFile,
+  isStressPersonActive,
+  createFaceTexture,
+  createNameplateSprite,
+  createStressStandeeProp,
+} from './characters/customPersona.js';
 import { createCampaignController, loadCampaignProgress, getTodayDateStr } from './gameplay/campaignController.js';
 import { CAMPAIGN_LEVELS, getLevelConfig } from './gameplay/levels.js';
 import {
@@ -112,6 +121,10 @@ const hud = createHudCanvas(canvasHud);
 const weapons = createWeaponSystem(scene, camera);
 const characters = createOfficeCharacters(scene);
 let globalProfile = loadLocalProfile();
+let customPersona = loadCustomPersona();
+let personaDraft = structuredClone(customPersona);
+let playerCustomPlate = null;
+let playerCustomBadge = null;
 let lastCampaignResult = null;
 let currentLbBoard = 'global';
 let lastBossHudAt = 0;
@@ -336,8 +349,17 @@ function loadRoom(presetId, seedText) {
   lastCampaignResult = null;
   weapons.reset();
   sound.setCombo(0);
+  if (!multiplayer.active && isStressPersonActive(customPersona)) {
+    const standees = [
+      createStressStandeeProp(customPersona.stressPerson, { x: -1.15, z: -0.9, rotY: 0.28 }),
+      createStressStandeeProp(customPersona.stressPerson, { x: 1.35, z: -2.2, rotY: -0.35 }),
+    ];
+    destruction.addProps(standees);
+  }
+  applyCustomPersonaTo3D();
   if (!multiplayer.active && (state.mode === 'campaign' || state.mode === 'daily')) {
     campaign.startWithProps(destruction.props, state.seed, state.lang);
+    campaign.setStressPerson(customPersona.stressPerson, state.lang);
     state.timeRemaining = campaign.levelConfig?.timeLimitSec || 90;
     const bossHud = $('boss-hud');
     if (bossHud) bossHud.hidden = false;
@@ -422,6 +444,18 @@ function renderChips() {
   if (rankBadge) {
     const rank = getRankForPoints(globalProfile.totalPoints || 0);
     rankBadge.textContent = `🏆 ${formatRankName(rank, state.lang)} · ${(globalProfile.totalPoints || 0).toLocaleString()} XP`;
+  }
+
+  const personaBadge = $('landing-persona-badge');
+  if (personaBadge) {
+    if (isStressPersonActive(customPersona)) {
+      const who = customPersona.stressPerson.name || (state.lang === 'en' ? 'Custom' : 'Persona');
+      personaBadge.textContent = `🎭 ${state.lang === 'en' ? 'Stress' : 'Mi estrés'}: ${who}`;
+    } else if (customPersona.player.name) {
+      personaBadge.textContent = `🎭 ${customPersona.player.name}`;
+    } else {
+      personaBadge.textContent = state.lang === 'en' ? '🎭 Your Character / Stress Person' : '🎭 Tu personaje / Mi estrés';
+    }
   }
 
   // Weapon dock with crisp SVG icons for desktop & mobile
@@ -975,7 +1009,7 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'escape' || k === 'p') {
     if (e.repeat || (k === 'p' && e.target.matches?.('input,select,textarea'))) return;
-    for (const id of ['modal-how', 'modal-settings', 'modal-characters', 'modal-leaderboard']) {
+    for (const id of ['modal-how', 'modal-settings', 'modal-characters', 'modal-leaderboard', 'modal-persona']) {
       if ($(id)?.classList.contains('open')) { $(id).classList.remove('open'); return; }
     }
     if (state.screen === 'playing') setScreen('paused');
@@ -1447,6 +1481,128 @@ $('lb-recover-btn')?.addEventListener('click', async () => {
   refreshLeaderboardModal();
   showToast(state.lang === 'en' ? 'Profile restored!' : '¡Perfil restaurado!');
 });
+
+function applyCustomPersonaTo3D() {
+  if (playerCustomPlate) {
+    weapons.playerRig.remove(playerCustomPlate);
+    playerCustomPlate.material?.map?.dispose();
+    playerCustomPlate.material?.dispose();
+    playerCustomPlate = null;
+  }
+  if (playerCustomBadge) {
+    weapons.playerRig.remove(playerCustomBadge);
+    playerCustomBadge.material?.map?.dispose();
+    playerCustomBadge.material?.dispose();
+    playerCustomBadge.geometry?.dispose();
+    playerCustomBadge = null;
+  }
+  if (customPersona.player.name) {
+    playerCustomPlate = createNameplateSprite(customPersona.player.name, {
+      bg: '#092922', border: '#d2ff47', color: '#fcfcf9',
+    });
+    playerCustomPlate.position.set(0, 2.28, 0);
+    playerCustomPlate.scale.set(1.2, 0.26, 1);
+    weapons.playerRig.add(playerCustomPlate);
+  }
+  if (customPersona.player.photoDataUrl) {
+    const faceTex = createFaceTexture(customPersona.player.photoDataUrl, customPersona.player.name || 'TÚ', '#d2ff47');
+    const mat = new THREE.MeshBasicMaterial({ map: faceTex, side: THREE.DoubleSide });
+    playerCustomBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), mat);
+    playerCustomBadge.position.set(0, 1.66, -0.22);
+    playerCustomBadge.rotation.y = Math.PI;
+    weapons.playerRig.add(playerCustomBadge);
+  }
+  campaign.setStressPerson(customPersona.stressPerson, state.lang);
+}
+
+function renderPersonaPreview(el, photoDataUrl, name, fallback) {
+  if (!el) return;
+  if (photoDataUrl) {
+    el.style.backgroundImage = `url("${photoDataUrl}")`;
+    el.textContent = '';
+  } else {
+    el.style.backgroundImage = '';
+    const txt = (name || fallback).trim().slice(0, 4).toUpperCase();
+    el.textContent = txt || fallback;
+  }
+}
+
+function openPersonaModal() {
+  personaDraft = structuredClone(customPersona);
+  $('persona-player-name').value = personaDraft.player.name || globalProfile.nickname || '';
+  $('persona-stress-name').value = personaDraft.stressPerson.name || '';
+  $('persona-stress-toggle').classList.toggle('on', Boolean(personaDraft.stressPerson.enabled));
+  renderPersonaPreview($('persona-player-preview'), personaDraft.player.photoDataUrl, personaDraft.player.name, 'TÚ');
+  renderPersonaPreview($('persona-stress-preview'), personaDraft.stressPerson.photoDataUrl, personaDraft.stressPerson.name, 'JEFE');
+  $('modal-persona').classList.add('open');
+}
+
+$('open-persona-btn')?.addEventListener('click', openPersonaModal);
+$('pause-persona-btn')?.addEventListener('click', openPersonaModal);
+
+$('persona-stress-toggle')?.addEventListener('click', () => {
+  personaDraft.stressPerson.enabled = !personaDraft.stressPerson.enabled;
+  $('persona-stress-toggle').classList.toggle('on', personaDraft.stressPerson.enabled);
+});
+$('persona-player-name')?.addEventListener('input', (e) => {
+  personaDraft.player.name = e.target.value;
+  renderPersonaPreview($('persona-player-preview'), personaDraft.player.photoDataUrl, personaDraft.player.name, 'TÚ');
+});
+$('persona-stress-name')?.addEventListener('input', (e) => {
+  personaDraft.stressPerson.name = e.target.value;
+  if (e.target.value.trim()) {
+    personaDraft.stressPerson.enabled = true;
+    $('persona-stress-toggle').classList.add('on');
+  }
+  renderPersonaPreview($('persona-stress-preview'), personaDraft.stressPerson.photoDataUrl, personaDraft.stressPerson.name, 'JEFE');
+});
+$('persona-player-file')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    personaDraft.player.photoDataUrl = await processPhotoFile(file, 256);
+    renderPersonaPreview($('persona-player-preview'), personaDraft.player.photoDataUrl, personaDraft.player.name, 'TÚ');
+  } catch {
+    showToast(state.lang === 'en' ? 'Could not load image' : 'No se pudo cargar la imagen');
+  }
+});
+$('persona-stress-file')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    personaDraft.stressPerson.photoDataUrl = await processPhotoFile(file, 256);
+    personaDraft.stressPerson.enabled = true;
+    $('persona-stress-toggle').classList.add('on');
+    renderPersonaPreview($('persona-stress-preview'), personaDraft.stressPerson.photoDataUrl, personaDraft.stressPerson.name, 'JEFE');
+  } catch {
+    showToast(state.lang === 'en' ? 'Could not load image' : 'No se pudo cargar la imagen');
+  }
+});
+$('persona-player-clear')?.addEventListener('click', () => {
+  personaDraft.player.photoDataUrl = null;
+  renderPersonaPreview($('persona-player-preview'), null, personaDraft.player.name, 'TÚ');
+});
+$('persona-stress-clear')?.addEventListener('click', () => {
+  personaDraft.stressPerson.photoDataUrl = null;
+  renderPersonaPreview($('persona-stress-preview'), null, personaDraft.stressPerson.name, 'JEFE');
+});
+$('persona-save-btn')?.addEventListener('click', async () => {
+  customPersona = saveCustomPersona(personaDraft);
+  if (customPersona.player.name) {
+    globalProfile = await syncProfileWithServer(globalProfile, { nickname: customPersona.player.name });
+  }
+  applyCustomPersonaTo3D();
+  renderChips();
+  $('modal-persona').classList.remove('open');
+  if (state.screen === 'paused' || state.screen === 'playing') {
+    loadRoom(state.roomId, state.seed);
+  }
+  showToast(state.lang === 'en' ? 'Character & stress person saved!' : '¡Personaje y estrés guardados!');
+});
+
+applyCustomPersonaTo3D();
 
 // Virtual Joystick (left thumb analog move)
 const joyEl = $('touch-joy');

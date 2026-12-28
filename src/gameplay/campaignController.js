@@ -42,6 +42,16 @@ export function createCampaignController(scene, { onToast, onPropRepaired, onRun
   let crouching = false;
   let ended = false;
   let lang = 'es';
+  let stressLabel = 'EL JEFE';
+
+  function setStressPerson(stressPerson, language = lang) {
+    lang = language;
+    const activePerson = Boolean(stressPerson && stressPerson.enabled && (stressPerson.name || stressPerson.photoDataUrl));
+    stressLabel = activePerson && stressPerson.name
+      ? stressPerson.name.toUpperCase()
+      : (lang === 'en' ? 'THE BOSS' : 'EL JEFE');
+    visuals.setStressPerson(stressPerson, lang);
+  }
 
   function reset() {
     active = false;
@@ -297,7 +307,7 @@ export function createCampaignController(scene, { onToast, onPropRepaired, onRun
   function onFuryActivated() {
     if (!active || !bossSim) return;
     bossSim.activateRage();
-    onToast?.(lang === 'en' ? 'RAGE! The Boss is terrified!' : '¡FURIA! ¡El Jefe sale corriendo!');
+    onToast?.(lang === 'en' ? `RAGE! ${stressLabel} is terrified!` : `¡FURIA! ¡${stressLabel} sale corriendo!`);
   }
 
   function step(dt, elapsed, { playerPos, props, destroyedValue, moveSpeed = 0 }) {
@@ -318,14 +328,14 @@ export function createCampaignController(scene, { onToast, onPropRepaired, onRun
     for (const ev of bossEvents) {
       if (ev.type === 'bossEntered') {
         onAlertFlash?.('#f59e0b');
-        onToast?.(lang === 'en' ? 'THE BOSS IS HERE! Hide or press [X] at a desk!' : '¡LLEGÓ EL JEFE! Escóndete o pulsa [X] en un escritorio');
+        onToast?.(lang === 'en' ? `${stressLabel} IS HERE! Hide or press [X] at a desk!` : `¡LLEGÓ ${stressLabel}! Escóndete o pulsa [X] en un escritorio`);
       } else if (ev.type === 'strikeAdded') {
         onAlertFlash?.('#f33919');
         contract?.recordCameraAlert();
         onToast?.(
           lang === 'en'
-            ? `CAUGHT BY THE BOSS! Strike ${ev.strikes}/${ev.maxStrikes} — Maintenance incoming!`
-            : `¡TE VIO EL JEFE! Aviso ${ev.strikes}/${ev.maxStrikes} — ¡Vienen a reconstruir!`,
+            ? `CAUGHT BY ${stressLabel}! Strike ${ev.strikes}/${ev.maxStrikes} — Maintenance incoming!`
+            : `¡TE VIO ${stressLabel}! Aviso ${ev.strikes}/${ev.maxStrikes} — ¡Vienen a reconstruir!`,
         );
       } else if (ev.type === 'propRepaired' && ev.propId != null) {
         onPropRepaired?.(ev.propId);
@@ -399,6 +409,7 @@ export function createCampaignController(scene, { onToast, onPropRepaired, onRun
     get dailyDate() { return dailyDate; },
     prepareLevel,
     startWithProps,
+    setStressPerson,
     reset,
     setCrouching,
     togglePretend,

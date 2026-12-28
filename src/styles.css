@@ -1604,3 +1604,79 @@ body.knocked-out #touch-controls, body.knocked-out .weapon-dock, body.knocked-ou
   font-size: 13px;
 }
 .lb-list li strong { font-family: 'IBM Plex Mono', monospace; }
+
+/* Custom Character & Stress Person Modal */
+.persona-card { max-width: 500px; width: min(500px, calc(100vw - 24px)); }
+.persona-section {
+  background: rgba(9, 41, 34, 0.05);
+  border: 1px solid rgba(9, 41, 34, 0.14);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.persona-section.stress-section {
+  border-color: rgba(243, 57, 25, 0.35);
+  background: rgba(243, 57, 25, 0.05);
+}
+.persona-section h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #092922;
+}
+.persona-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.persona-avatar {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: #092922;
+  color: #d2ff47;
+  border: 2px solid #d2ff47;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Anton', sans-serif;
+  font-size: 18px;
+  background-size: cover;
+  background-position: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.persona-avatar.stress {
+  border-color: #f33919;
+  color: #f33919;
+}
+.persona-fields {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.persona-fields input[type="text"],
+.persona-fields input:not([type]) {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(9, 41, 34, 0.25);
+  background: #fff;
+  color: #092922;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+.persona-photo-actions {
+  display: flex;
+  gap: 6px;
+}
+.persona-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 5px 10px;
+  font-size: 12px;
+}

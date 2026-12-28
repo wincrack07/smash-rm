@@ -74,6 +74,9 @@
           <button id="open-leaderboard-btn" type="button" class="btn-outline rank-pill-btn">
             <span id="landing-rank-badge">🏆 Ranking · 0 XP</span>
           </button>
+          <button id="open-persona-btn" type="button" class="btn-outline rank-pill-btn">
+            <span id="landing-persona-badge">🎭 Tu personaje / Mi estrés</span>
+          </button>
         </div>
       </section>
     </div>
@@ -352,6 +355,7 @@
         <button id="pause-restart-btn" class="btn-outline">Reiniciar</button>
       </div>
       <div class="pause-links">
+        <button id="pause-persona-btn" type="button">🎭 Tu personaje / Mi estrés</button>
         <button id="pause-chars-btn" type="button">Nombres (C)</button>
         <button id="pause-crate-btn" type="button">Soltar caja (G)</button>
         <button id="pause-cam-btn" type="button">Cámara: 1ª Persona</button>
@@ -441,6 +445,58 @@
       <p id="lb-status" class="modal-note"></p>
       <div class="modal-actions">
         <button class="btn-primary" data-close="modal-leaderboard">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Character & Stress Person Modal -->
+  <div id="modal-persona" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card persona-card">
+      <div class="modal-head">
+        <h3 id="persona-title">Tu personaje y tu estrés</h3>
+        <button class="modal-close" data-close="modal-persona">×</button>
+      </div>
+
+      <div class="persona-section">
+        <h4>Tu personaje</h4>
+        <div class="persona-row">
+          <div id="persona-player-preview" class="persona-avatar">TÚ</div>
+          <div class="persona-fields">
+            <input id="persona-player-name" maxlength="20" placeholder="Tu apodo" />
+            <div class="persona-photo-actions">
+              <label class="btn-outline persona-upload-btn">
+                Subir foto
+                <input id="persona-player-file" type="file" accept="image/*" hidden />
+              </label>
+              <button id="persona-player-clear" type="button" class="btn-outline">Quitar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="persona-section stress-section">
+        <div class="toggle-row" style="margin:0 0 8px;padding:0;border:0">
+          <h4 style="margin:0">¿Tu estrés es otra persona?</h4>
+          <button id="persona-stress-toggle" class="switch" type="button" aria-label="Activar persona de estrés"></button>
+        </div>
+        <div class="persona-row">
+          <div id="persona-stress-preview" class="persona-avatar stress">JEFE</div>
+          <div class="persona-fields">
+            <input id="persona-stress-name" maxlength="20" placeholder="Nombre (ej. El jefe, Mi ex, El cliente)" />
+            <div class="persona-photo-actions">
+              <label class="btn-outline persona-upload-btn">
+                Subir foto
+                <input id="persona-stress-file" type="file" accept="image/*" hidden />
+              </label>
+              <button id="persona-stress-clear" type="button" class="btn-outline">Quitar</button>
+            </div>
+          </div>
+        </div>
+        <p class="modal-note" style="margin:8px 0 0">Aparecerá como el <b>Jefe</b> en Turno del Jefe y como <b>objetivos rompibles con su foto</b> en cualquier cuarto. Las fotos se guardan solo en tu navegador.</p>
+      </div>
+
+      <div class="modal-actions">
+        <button id="persona-save-btn" type="button" class="btn-primary">Guardar cambios →</button>
       </div>
     </div>
   </div>

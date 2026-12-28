@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createFaceTexture, createNameplateSprite } from '../characters/customPersona.js';
 
 function createVisionConeGeometry(range, halfAngleRad, segments = 14) {
   const positions = [0, 0.04, 0];
@@ -76,7 +77,14 @@ function buildBossMesh() {
   beacon.position.set(0, 2.25, 0);
   root.add(beacon);
 
-  root.userData = { leftLeg, rightLeg, leftArm, rightArm, beacon, beaconMat };
+  // Optional custom photo face plane + floating nameplate
+  const facePlateMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const facePlate = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.38), facePlateMat);
+  facePlate.position.set(0, 1.72, 0.185);
+  facePlate.visible = false;
+  root.add(facePlate);
+
+  root.userData = { leftLeg, rightLeg, leftArm, rightArm, beacon, beaconMat, shades, facePlate, facePlateMat, nameplate: null };
   return root;
 }
 
@@ -318,6 +326,35 @@ export function createBossVisuals(scene) {
     }
   }
 
+  function setStressPerson(stressPerson, lang = 'es') {
+    const { shades, facePlate, facePlateMat } = bossMesh.userData;
+    if (bossMesh.userData.nameplate) {
+      bossMesh.remove(bossMesh.userData.nameplate);
+      bossMesh.userData.nameplate.material?.map?.dispose();
+      bossMesh.userData.nameplate.material?.dispose();
+      bossMesh.userData.nameplate = null;
+    }
+    const active = Boolean(stressPerson && stressPerson.enabled && (stressPerson.name || stressPerson.photoDataUrl));
+    const label = active && stressPerson.name ? stressPerson.name : (lang === 'en' ? 'THE BOSS' : 'EL JEFE');
+
+    if (active && stressPerson.photoDataUrl) {
+      if (facePlateMat.map) facePlateMat.map.dispose();
+      facePlateMat.map = createFaceTexture(stressPerson.photoDataUrl, label, '#f33919');
+      facePlateMat.needsUpdate = true;
+      facePlate.visible = true;
+      if (shades) shades.visible = false;
+    } else {
+      facePlate.visible = false;
+      if (shades) shades.visible = true;
+    }
+
+    const plate = createNameplateSprite(label, { bg: '#f33919', border: '#d2ff47', color: '#fcfcf9' });
+    plate.position.set(0, 2.55, 0);
+    plate.scale.set(1.3, 0.28, 1);
+    bossMesh.add(plate);
+    bossMesh.userData.nameplate = plate;
+  }
+
   function clear() {
     bossMesh.visible = false;
     if (coneMesh) coneMesh.visible = false;
@@ -328,5 +365,5 @@ export function createBossVisuals(scene) {
     clearPropMarkers();
   }
 
-  return { group, syncPropMarkers, update, clear };
+  return { group, syncPropMarkers, setStressPerson, update, clear };
 }

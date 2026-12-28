@@ -115,6 +115,13 @@ function addCrackPlane(parent, w, h, x, y, z, ry, crackTex) {
 }
 
 export function attachPropMesh(prop) {
+  if (prop.mesh) {
+    prop.mesh.position.copy(prop.position);
+    prop.mesh.rotation.set(prop.rotation.x || 0, prop.rotation.y || 0, prop.rotation.z || 0);
+    prop.position = prop.mesh.position;
+    prop.rotation = prop.mesh.rotation;
+    return prop.mesh;
+  }
   const { type, seedText, variant } = prop;
   const assets = getSharedAssets(seedText);
   const g = new THREE.Group();
