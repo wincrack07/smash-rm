@@ -80,26 +80,31 @@ async function run() {
   const combinedCss = `${fontCss}\n${appCss}`;
 
   const template = fs.readFileSync(path.join(srcDir, 'template.html'), 'utf8');
+  const license = fs.readFileSync(path.join(root, 'LICENSE'), 'utf8').trimEnd()
+    .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .split(/\r?\n\r?\n/).map(paragraph => `<p>${paragraph}</p>`).join('\n\n');
   const html = template
+    .replace('<!--__LICENSE__-->', () => license)
     .replace('/*__INLINE_CSS__*/', () => combinedCss)
     .replace('/*__INLINE_JS__*/', () => js);
 
   const outPath = path.join(distDir, 'index.html');
   fs.writeFileSync(outPath, html, 'utf8');
 
-  // Verify no external URLs inside tags/CSS url(...)
+  // Outbound links are user navigation. Game resources must still work offline.
+  const resources = html.replace(/<a\s[^>]*>/gi, '');
   const externalMatches = [
-    ...html.matchAll(/(?:src|href)=["'](https?:\/\/[^"']+)["']/gi),
+    ...resources.matchAll(/(?:src|href)=["'](https?:\/\/[^"']+)["']/gi),
     ...html.matchAll(/url\(\s*["']?(https?:\/\/[^"')]+)["']?\s*\)/gi),
   ];
   if (externalMatches.length > 0) {
-    console.error('External URLs detected in bundle:', externalMatches.map((m) => m[1]));
+    console.error('External resources detected in bundle:', externalMatches.map((m) => m[1]));
     process.exit(1);
   }
 
   const stats = fs.statSync(outPath);
   const mb = (stats.size / (1024 * 1024)).toFixed(2);
-  console.log(`Built ${outPath} (${stats.size} bytes / ${mb} MB) — 0 external URLs`);
+  console.log(`Built ${outPath} (${stats.size} bytes / ${mb} MiB) — 0 external resources`);
 }
 
 run().catch((err) => {

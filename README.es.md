@@ -17,6 +17,10 @@
 </p>
 
 <p align="center">
+  Idea y desarrollo de <strong>@wincrack07</strong> · <a href="LICENSE">Licencia MIT</a> · <a href="https://smashroom.dev/">Jugar</a>
+</p>
+
+<p align="center">
   <b>Tu estrés construye el cuarto. Destroza escritorios de vidrio, monitores ultrawide, pirámides de botellas y cilindros CO₂ en 3D — sin CDNs, en un solo archivo HTML.</b>
 </p>
 
@@ -83,7 +87,7 @@ SMASH.RM es una sala de destrucción 3D que funciona en el navegador y adapta la
 | **Modo Foto (`F`)** | Congela la explosión, orbita alrededor del operador de casco rojo, salta entre *Acción / Frontal / Detalle / Panorámica* y guarda una captura PNG desde WebGL. |
 | **Mapa del Cuarto (`M`)** | Quita el techo para inspeccionar desde arriba el estado, material y valor de cada objeto restante al pasar el cursor. |
 | **Audio procedural Web Audio** | Sin MP3 externos — foley sintetizado por material (vidrio, cerámica, electrónica, metal, madera, siseo CO₂, explosión) más pulso rítmico reactivo al combo. |
-| **Un solo archivo HTML** | `scripts/build.mjs` empaqueta Babylon.js, Three.js, CSS, JS y fuentes `@fontsource` en base64 (`Anton`, `Instrument Sans`, `IBM Plex Mono`) en menos de 1 MiB con **0 URLs externas**. |
+| **Un solo archivo HTML** | El juego incluye el motor, las fuentes, los recursos y el texto íntegro de la licencia MIT. Puedes jugar en solitario sin conexión. El botón GitHub abre el repositorio en otra pestaña. |
 
 ---
 
@@ -169,7 +173,7 @@ En dispositivos táctiles aparecen botones de cristal translúcido (`GOLPE` / `L
 ```text
 smash-rm/
 ├── assets/                 # Banners SVG claro/oscuro y capturas verificadas
-├── dist/index.html         # Compilación offline lista para jugar (menos de 1 MiB)
+├── dist/index.html         # Compilación lista para jugar sin conexión
 ├── scripts/build.mjs       # Bundler esbuild IIFE + fuentes @fontsource en base64
 ├── worker/                 # WebSockets, estado de la sala y combate
 ├── tests/                  # Pruebas de física y reglas
@@ -191,7 +195,7 @@ smash-rm/
 
 ```bash
 npm ci
-npm run build   # genera dist/index.html y valida 0 URLs externas
+npm run build   # genera dist/index.html y verifica que los recursos estén incluidos
 ```
 
 ### Rendimiento en computadora

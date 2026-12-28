@@ -1,6 +1,9 @@
 {
   "name": "smash-rm",
   "version": "1.0.0",
+  "author": "wincrack07",
+  "license": "MIT",
+  "repository": "github:wincrack07/smash-rm",
   "private": true,
   "type": "module",
   "scripts": {

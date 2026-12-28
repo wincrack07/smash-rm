@@ -17,6 +17,10 @@
 </p>
 
 <p align="center">
+  Created and developed by <strong>@wincrack07</strong> · <a href="LICENSE">MIT License</a> · <a href="https://smashroom.dev/">Play</a>
+</p>
+
+<p align="center">
   <b>Your stress builds the room. Break glass desks, ultrawide monitors, bottle pyramids and CO₂ tanks in 3D — zero CDNs, one HTML file.</b>
 </p>
 
@@ -83,7 +87,7 @@ SMASH.RM is a self-contained browser smashroom built for crisp game feel, high f
 | **Photo Mode (`F`)** | Freeze the scene mid-explosion, orbit freely around the red-helmeted operator, jump across *Action / Front / Detail / Wide* presets, and save a PNG straight from WebGL. |
 | **Room Map (`M`)** | Strips the ceiling for a top-down tactical view showing every remaining intact prop, material, value, and damage state on hover. |
 | **Procedural Web Audio** | Zero external MP3s — synthesized material foley for glass cascades, ceramic snaps, electrical zaps, metallic clangs, CO₂ hiss, explosions, and a combo-reactive industrial pulse. |
-| **Single-file bundle** | `scripts/build.mjs` compiles Babylon.js, Three.js, CSS, JS, and base64-inlined `@fontsource` fonts (`Anton`, `Instrument Sans`, `IBM Plex Mono`) into a single HTML file under 1 MiB with **0 external URLs**. |
+| **Single-file bundle** | The game includes the engine, fonts, assets and full MIT license. You can play solo offline. The GitHub button opens the repository in another tab. |
 
 ---
 
@@ -169,7 +173,7 @@ Touch devices automatically get translucent glass action pads (`SMASH` / `THROW`
 ```text
 smash-rm/
 ├── assets/                 # Light/dark SVG banners & verified screenshots
-├── dist/index.html         # Ready-to-play single-file offline build (under 1 MiB)
+├── dist/index.html         # Ready-to-play single-file offline build
 ├── scripts/build.mjs       # esbuild IIFE bundler + base64 @fontsource inliner
 ├── worker/                 # WebSockets, room state and combat
 ├── tests/                  # Physics and game rules
@@ -191,7 +195,7 @@ smash-rm/
 
 ```bash
 npm ci
-npm run build   # outputs dist/index.html and verifies 0 external URLs
+npm run build   # outputs dist/index.html and checks that all assets are bundled
 ```
 
 ### Desktop performance

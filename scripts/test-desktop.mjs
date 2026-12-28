@@ -1,7 +1,8 @@
 // Real desktop input, including the browser's native Pointer Lock API.
 import assert from 'node:assert/strict';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { CAMPAIGN_LEVELS } from '../src/gameplay/levels.js';
 
 const game = process.argv[2] || 'dist/index.html';
 const remote = /^https?:/.test(game);
@@ -77,9 +78,36 @@ try {
     assert.deepEqual(errors, []);
   };
   await page.goto(url);
+  await page.waitForSelector('#level-chips button');
+  const checkLevels = async lang => {
+    const captions = await page.locator('#level-chips button').allTextContents();
+    assert.equal(captions.length, CAMPAIGN_LEVELS.length);
+    CAMPAIGN_LEVELS.forEach((level, index) => {
+      assert.ok(level.name[lang] && captions[index].includes(level.name[lang]), captions[index]);
+    });
+  };
+  await checkLevels('es');
+  assert.equal(await page.locator('#repository-link').getAttribute('href'), 'https://github.com/wincrack07/smash-rm');
+  assert.match(await page.locator('.landing-foot').innerText(), /@wincrack07/);
+  await click('license-open');
+  await page.waitForSelector('#license-dialog[open]');
+  const license = await readFile(new URL('../LICENSE', import.meta.url), 'utf8');
+  assert.equal((await page.locator('#license-text').textContent()).trim(), license.trim().replaceAll('\r\n', '\n'));
+  await press('Escape');
+  await page.waitForSelector('#license-dialog[open]', { state: 'detached' });
+  await click('menu-toggle');
+  await click('menu-settings');
+  await page.selectOption('#sel-lang', 'en');
+  await checkLevels('en');
+  assert.equal(await page.locator('#license-open').textContent(), 'MIT License');
+  await page.selectOption('#sel-lang', 'es');
+  await press('Escape');
+  console.log('OK · campaign titles in both languages, repository, credit and bundled license');
   await click('enter-btn');
   await active();
   await page.waitForFunction(() => window.probe.eye && window.probe.forward);
+  await page.waitForFunction(name => document.querySelector('#boss-lvl-title').textContent === name,
+    CAMPAIGN_LEVELS[0].name.es);
   assert.equal(await page.locator('#hint-bar').getAttribute('data-mode'), 'fps');
   const view = () => page.evaluate(() => window.probe);
   const before = await view();

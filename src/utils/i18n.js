@@ -62,6 +62,10 @@ export const GAME_MODES = [
 export const COPY = {
   es: {
     tagline: 'Tu estrés construye el cuarto.',
+    creatorCredit: 'Idea y desarrollo de',
+    repository: 'Ver repositorio en GitHub (se abre en otra pestaña)',
+    license: 'Licencia MIT',
+    closeLicense: 'Cerrar licencia',
     inputPlaceholder: 'Motivo de estrés (ej. LUNES)',
     enterBtn: 'Jugar solo',
     inputShort: 'Motivo de estrés',
@@ -179,6 +183,10 @@ export const COPY = {
   },
   en: {
     tagline: 'Your stress builds the room.',
+    creatorCredit: 'Created and developed by',
+    repository: 'View repository on GitHub (opens in a new tab)',
+    license: 'MIT License',
+    closeLicense: 'Close license',
     inputPlaceholder: 'Stress trigger or seed (e.g. MONDAY)',
     enterBtn: 'Play solo',
     inputShort: 'Stress trigger',

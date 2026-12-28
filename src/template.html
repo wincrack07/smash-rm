@@ -5,6 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <title>SMASH.RM — Destroza tu estrés en 3D</title>
+  <meta name="author" content="wincrack07" />
   <meta name="description" content="Rompe objetos en 3D solo o con tus amigos. Crea una sala, comparte el código y juega en tiempo real con hasta seis personas." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23092922'/%3E%3Crect x='7' y='8' width='9' height='9' fill='%23f33919' transform='rotate(-12 11 12)'/%3E%3Crect x='17' y='14' width='8' height='8' fill='%23d2ff47' transform='rotate(14 21 18)'/%3E%3C/svg%3E" />
   <style>/*__INLINE_CSS__*/</style>
@@ -15,6 +16,14 @@
 
   <!-- Landing Overlay -->
   <section id="landing">
+    <a id="repository-link" href="https://github.com/wincrack07/smash-rm" target="_blank" rel="noopener noreferrer" aria-label="Ver repositorio en GitHub (se abre en otra pestaña)">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="6" r="2.5"/>
+        <path d="M6 7.5v9M18 8.5C18 15 6 11 6 16.5"/>
+      </svg>
+      GitHub
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>
+    </a>
     <button id="menu-toggle" class="top-menu-btn" aria-label="Menú" aria-expanded="false">
       <span></span><span></span>
     </button>
@@ -72,17 +81,30 @@
             <span data-mp="joinCode">Unirme con código</span>
           </button>
           <button id="open-leaderboard-btn" type="button" class="btn-outline rank-pill-btn">
-            <span id="landing-rank-badge">🏆 Ranking · 0 XP</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v6a5 5 0 0 1-10 0ZM7 5H3v2a5 5 0 0 0 5 5m9-7h4v2a5 5 0 0 1-5 5M12 14v6m-5 1h10"/></svg>
+            <span id="landing-rank-badge">Ranking · 0 XP</span>
           </button>
           <button id="open-persona-btn" type="button" class="btn-outline rank-pill-btn">
-            <span id="landing-persona-badge">🎭 Tu personaje / Mi estrés</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="9" r="3"/><path d="M5.5 18.5c1.7-5.6 11.3-5.6 13 0"/></svg>
+            <span id="landing-persona-badge">Tu personaje / Mi estrés</span>
           </button>
         </div>
       </section>
     </div>
 
-    <div class="landing-foot">SMASH.RM · 3D WEBGL2 DEMOLITION LAB</div>
+    <footer class="landing-foot">
+      <span><span id="creator-credit">Idea y desarrollo de</span> <strong>@wincrack07</strong></span>
+      <button type="button" id="license-open" aria-haspopup="dialog" aria-controls="license-dialog">Licencia MIT</button>
+    </footer>
   </section>
+
+  <dialog id="license-dialog" aria-labelledby="license-title">
+    <form method="dialog" class="modal-head">
+      <h3 id="license-title">Licencia MIT</h3>
+      <button class="modal-close" id="license-close" aria-label="Cerrar licencia" autofocus>×</button>
+    </form>
+    <div id="license-text" lang="en" tabindex="0"><!--__LICENSE__--></div>
+  </dialog>
 
   <dialog id="room-dialog" aria-labelledby="room-title">
     <div class="room-inner">
@@ -192,7 +214,7 @@
         <span id="boss-state-badge" class="boss-badge">AUSENTE</span>
       </div>
       <div class="boss-noise-wrap">
-        <span class="boss-noise-lbl">RUIDO</span>
+        <span id="boss-noise-label" class="boss-noise-lbl">RUIDO</span>
         <div class="boss-noise-track"><i id="boss-noise-fill"></i></div>
       </div>
       <ul id="boss-objectives" class="boss-objectives"></ul>

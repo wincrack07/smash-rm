@@ -429,7 +429,9 @@ function renderChips() {
         b.className = `chip${state.campaignLevel === lvl ? ' active' : ''}`;
         b.disabled = locked;
         const best = prog.bestRanks[lvl] ? ` [${prog.bestRanks[lvl]}]` : '';
-        b.textContent = `${state.lang === 'en' ? 'Lvl' : 'Nv'} ${lvl}: ${state.lang === 'en' ? cfg.nameEn : cfg.nameEs}${best}`;
+        b.textContent = `${state.lang === 'en' ? 'Lvl' : 'Nv'} ${lvl} · ${cfg.name[state.lang]}${best}`;
+        b.title = cfg.briefing[state.lang];
+        b.setAttribute('aria-pressed', String(state.campaignLevel === lvl));
         b.addEventListener('click', () => {
           state.campaignLevel = lvl;
           state.roomId = cfg.roomId;
@@ -443,18 +445,18 @@ function renderChips() {
   const rankBadge = $('landing-rank-badge');
   if (rankBadge) {
     const rank = getRankForPoints(globalProfile.totalPoints || 0);
-    rankBadge.textContent = `🏆 ${formatRankName(rank, state.lang)} · ${(globalProfile.totalPoints || 0).toLocaleString()} XP`;
+    rankBadge.textContent = `${formatRankName(rank, state.lang)} · ${(globalProfile.totalPoints || 0).toLocaleString()} XP`;
   }
 
   const personaBadge = $('landing-persona-badge');
   if (personaBadge) {
     if (isStressPersonActive(customPersona)) {
       const who = customPersona.stressPerson.name || (state.lang === 'en' ? 'Custom' : 'Persona');
-      personaBadge.textContent = `🎭 ${state.lang === 'en' ? 'Stress' : 'Mi estrés'}: ${who}`;
+      personaBadge.textContent = `${state.lang === 'en' ? 'Stress' : 'Mi estrés'} · ${who}`;
     } else if (customPersona.player.name) {
-      personaBadge.textContent = `🎭 ${customPersona.player.name}`;
+      personaBadge.textContent = customPersona.player.name;
     } else {
-      personaBadge.textContent = state.lang === 'en' ? '🎭 Your Character / Stress Person' : '🎭 Tu personaje / Mi estrés';
+      personaBadge.textContent = state.lang === 'en' ? 'Your Character / Stress Person' : 'Tu personaje / Mi estrés';
     }
   }
 
@@ -506,6 +508,12 @@ function renderChips() {
 function applyCopy() {
   const t = COPY[state.lang];
   $('landing-tagline').textContent = t.tagline;
+  $('creator-credit').textContent = t.creatorCredit;
+  $('repository-link').setAttribute('aria-label', t.repository);
+  $('repository-link').title = t.repository;
+  $('license-open').textContent = $('license-title').textContent = t.license;
+  $('license-close').setAttribute('aria-label', t.closeLicense);
+  $('boss-noise-label').textContent = state.lang === 'en' ? 'NOISE' : 'RUIDO';
   $('seed-input').placeholder = window.innerWidth < 495 ? t.inputShort : t.inputPlaceholder;
   $('enter-label').textContent = t.enterBtn;
   $('landing-chars-btn').textContent = t.charsBtn;
@@ -1005,7 +1013,7 @@ window.addEventListener('blur', () => {
   weapons.cancelCharge();
 });
 window.addEventListener('keydown', (e) => {
-  if ($('room-dialog').open) return;
+  if ($('room-dialog').open || $('license-dialog').open) return;
   const k = e.key.toLowerCase();
   if (k === 'escape' || k === 'p') {
     if (e.repeat || (k === 'p' && e.target.matches?.('input,select,textarea'))) return;
@@ -1292,6 +1300,12 @@ function updateMapHover(mx, my) {
 }
 
 // Wire DOM buttons & modals
+$('license-open').addEventListener('click', () => {
+  $('menu-popover').classList.remove('open');
+  $('menu-toggle').setAttribute('aria-expanded', 'false');
+  $('license-dialog').showModal();
+});
+
 $('seed-form').addEventListener('submit', (e) => {
   e.preventDefault();
   enterGame($('seed-input').value || 'DEMO');
@@ -1967,7 +1981,7 @@ function loop(now) {
           const bHud = $('boss-hud');
           if (bHud) {
             bHud.hidden = false;
-            $('boss-lvl-title').textContent = state.lang === 'en' ? cSnap.level.nameEn : cSnap.level.nameEs;
+            $('boss-lvl-title').textContent = cSnap.level.name[state.lang];
             const strikesEl = $('boss-strikes');
             strikesEl.textContent = `⚠ ${cSnap.strikes}/${cSnap.maxStrikes}`;
             strikesEl.classList.toggle('danger', cSnap.strikes >= cSnap.maxStrikes - 1);

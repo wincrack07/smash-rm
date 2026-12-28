@@ -79,8 +79,10 @@ export function createCampaignController(scene, { onToast, onPropRepaired, onRun
       levelConfig = {
         ...base,
         roomId: dailyCfg.roomId,
-        nameEs: `Desafío Diario · ${dailyDate}`,
-        nameEn: `Daily Challenge · ${dailyDate}`,
+        name: {
+          es: `Desafío Diario · ${dailyDate}`,
+          en: `Daily Challenge · ${dailyDate}`,
+        },
         dailySeed: dailyCfg.seed,
         dailyContract: dailyCfg.contract,
         hazardFlags: {
@@ -177,8 +179,8 @@ export function createCampaignController(scene, { onToast, onPropRepaired, onRun
 
     contract = new ContractTracker({
       id: isDaily ? `daily_${dailyDate}` : `level_${levelConfig.id}`,
-      titleEs: levelConfig.nameEs,
-      titleEn: levelConfig.nameEn,
+      titleEs: levelConfig.name.es,
+      titleEn: levelConfig.name.en,
       objectives,
     });
 
@@ -387,7 +389,7 @@ export function createCampaignController(scene, { onToast, onPropRepaired, onRun
       isDaily,
       level: levelConfig,
       boss: snap.boss,
-      noise: snap.noise,
+      noise: snap.noise.level,
       strikes: snap.strikes,
       maxStrikes: snap.maxStrikes,
       timeRemainingSec: snap.timeRemainingSec,

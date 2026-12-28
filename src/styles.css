@@ -69,8 +69,41 @@ html, body {
   pointer-events: none;
 }
 
+#repository-link {
+  position: absolute;
+  top: calc(20px + env(safe-area-inset-top));
+  left: calc(22px + env(safe-area-inset-left));
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 700;
+}
+#repository-link svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#repository-link svg:last-child { width: 12px; height: 12px; color: var(--muted); }
+#repository-link:hover { background: #fff; border-color: var(--ink); }
+#repository-link:focus-visible, #license-open:focus-visible, #license-dialog :focus-visible {
+  outline: 3px solid #0a9867;
+  outline-offset: 3px;
+}
+
 .top-menu-btn {
-  position: fixed;
+  position: absolute;
   top: 20px;
   right: 22px;
   z-index: 14;
@@ -97,7 +130,7 @@ html, body {
 }
 
 .menu-popover {
-  position: fixed;
+  position: absolute;
   top: 68px;
   right: 22px;
   z-index: 15;
@@ -296,16 +329,59 @@ html, body {
 }
 
 .landing-foot {
-  position: fixed;
-  bottom: 18px;
-  left: 0;
-  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  column-gap: 14px;
+  margin-top: 22px;
   text-align: center;
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
-  letter-spacing: 0.04em;
 }
+.landing-foot strong { color: var(--ink); }
+#license-open {
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 600 12px 'IBM Plex Mono', monospace;
+  text-decoration: underline;
+  text-decoration-color: rgba(9, 41, 34, 0.36);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+#license-open:hover { text-decoration-color: currentColor; }
+#license-dialog {
+  position: fixed;
+  margin: auto;
+  width: min(640px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  padding: clamp(16px, 4vw, 28px);
+  border: 0;
+  border-radius: 20px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+#license-dialog[open] { display: flex; flex-direction: column; }
+#license-dialog::backdrop { background: rgba(4, 30, 25, 0.54); }
+#license-text {
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.55;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: pan-y;
+}
+#license-text p + p { margin-top: 1em; }
+#license-text p:first-child, #license-text p:nth-child(2) {
+  font: 600 13px/1.5 'IBM Plex Mono', monospace;
+}
+#license-text p:nth-child(2) { margin-top: 0; }
 
 /* Active gameplay minimal DOM chrome */
 #game-ui {
@@ -1033,10 +1109,12 @@ body.touch-mode .how-keys-mobile { display: block; }
   .seed-pill input,
   .char-input { font-size: 16px; }
 
-  /* Landing footer flows cleanly beneath controls */
-  .landing-foot {
-    position: static;
-    margin-top: 16px;
+  .landing-foot { margin-top: 16px; }
+  #landing { padding-top: calc(68px + env(safe-area-inset-top)); }
+  #mode-chips { display: contents; }
+  #repository-link {
+    top: calc(12px + env(safe-area-inset-top));
+    left: calc(12px + env(safe-area-inset-left));
   }
   .wordmark { width: min(360px, 84vw); }
   .top-menu-btn {
@@ -1171,10 +1249,7 @@ body.touch-mode .weapon-slot .w-name { display: block; font-size: 9.5px; line-he
 }
 
 @media (max-height: 680px) {
-  .landing-foot {
-    position: static;
-    margin-top: 14px;
-  }
+  .landing-foot { margin-top: 14px; }
 }
 
 /* Mobile landscape ergonomic layout */
@@ -1462,14 +1537,14 @@ body.knocked-out #touch-controls, body.knocked-out .weapon-dock, body.knocked-ou
 
 /* Boss Mode, Levels & Global Leaderboard */
 .level-chips { margin-top: 6px; }
-.rank-pill-btn { font-weight: 700; }
+.rank-pill-btn { min-width: 0; overflow-wrap: anywhere; }
 
 .boss-hud {
   position: fixed;
-  top: 72px;
-  left: 16px;
+  top: calc(106px + env(safe-area-inset-top));
+  left: 18px;
   z-index: 22;
-  width: min(290px, calc(100vw - 32px));
+  width: min(286px, calc(100vw - 32px));
   background: rgba(9, 41, 34, 0.86);
   color: #fcfcf9;
   border: 1px solid rgba(210, 255, 71, 0.35);
@@ -1478,7 +1553,10 @@ body.knocked-out #touch-controls, body.knocked-out .weapon-dock, body.knocked-ou
   font-family: 'IBM Plex Mono', monospace;
   font-size: 12px;
   backdrop-filter: blur(8px);
-  pointer-events: auto;
+  pointer-events: none;
+}
+@media (max-width: 699px), (max-height: 499px) {
+  .boss-hud { top: calc(86px + env(safe-area-inset-top)); left: 10px; font-size: 11px; }
 }
 .boss-hud-row {
   display: flex;
@@ -1533,6 +1611,7 @@ body.knocked-out #touch-controls, body.knocked-out .weapon-dock, body.knocked-ou
 .boss-objectives li.done { color: #d2ff47; text-decoration: line-through; opacity: 0.85; }
 .boss-objectives li.failed { color: #f33919; }
 .boss-pretend-btn {
+  pointer-events: auto;
   margin-top: 8px;
   width: 100%;
   padding: 7px 10px;
