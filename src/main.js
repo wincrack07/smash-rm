@@ -10,6 +10,17 @@ import { createSoundEngine } from './audio/soundEngine.js';
 import { createHudCanvas } from './ui/hudCanvas.js';
 import { ROOM_PRESETS, GAME_MODES, COPY } from './utils/i18n.js';
 import { createOfficeCharacters, CHARACTER_DEFS, saveCharacterNames } from './characters/officeCharacters.js';
+import { createCampaignController, loadCampaignProgress, getTodayDateStr } from './gameplay/campaignController.js';
+import { CAMPAIGN_LEVELS, getLevelConfig } from './gameplay/levels.js';
+import {
+  loadLocalProfile,
+  syncProfileWithServer,
+  recoverProfileFromServer,
+  submitRunScore,
+  fetchLeaderboard,
+  formatRankName,
+  getRankForPoints,
+} from './progression/leaderboardClient.js';
 
 const STORAGE_KEY = 'smash_rm_records_v1';
 const SETTINGS_KEY = 'smash_rm_settings_v1';
@@ -20,7 +31,8 @@ let touchPreference;
 const state = {
   screen: 'landing', // 'landing' | 'playing' | 'photo' | 'map' | 'paused' | 'invoice'
   roomId: 'real_office',
-  mode: 'free',
+  mode: 'campaign',
+  campaignLevel: 1,
   seed: 'DEMO',
   lang: 'es',
   sound: true,
@@ -99,6 +111,19 @@ const sound = createSoundEngine();
 const hud = createHudCanvas(canvasHud);
 const weapons = createWeaponSystem(scene, camera);
 const characters = createOfficeCharacters(scene);
+let globalProfile = loadLocalProfile();
+let lastCampaignResult = null;
+let currentLbBoard = 'global';
+let lastBossHudAt = 0;
+const campaign = createCampaignController(scene, {
+  onToast: (msg) => showToast(msg),
+  onPropRepaired: (propId) => destruction.restoreProp(propId),
+  onAlertFlash: (color) => hud.triggerFlash(color, 0.35),
+  onRunEnd: (result) => {
+    lastCampaignResult = result;
+    finishRun();
+  },
+});
 const mouseLook = createMouseLook(canvas3d, state, {
   pause: () => setScreen('paused'),
   cancelCharge: () => weapons.cancelCharge(),
@@ -217,6 +242,13 @@ const destruction = createDestructionEngine(scene, debris, {
       characters.triggerReaction(pos, state.lang, quote, 5.2);
     }
     const stats = destruction.getStats();
+    if (!multiplayer.active && campaign.active) {
+      campaign.onPropDestroyed(prop, pos, {
+        weaponId: weapons.getActiveId(),
+        chargedRatio: isCrit ? 1 : 0,
+        isExplosion: false,
+      });
+    }
     if (!multiplayer.active && state.screen === 'playing' && state.mode === 'clear' && stats.remainingCount === 0) {
       finishRun();
     }
@@ -232,6 +264,7 @@ const destruction = createDestructionEngine(scene, debris, {
   onExplosion(pos) {
     sound.playExplosion();
     haptic([25, 25, 40]);
+    if (!multiplayer.active && campaign.active) campaign.onExplosion(pos);
     if (state.roomId === 'real_office') {
       characters.triggerReaction(pos, state.lang, state.lang === 'en' ? 'GOING REMOTE!!' : '¡ME VOY A HOME OFFICE!', 9.0);
     }
@@ -300,8 +333,19 @@ function loadRoom(presetId, seedText) {
   state.elapsedRun = 0;
   state.timeRemaining = 60;
   state.shake = 0;
+  lastCampaignResult = null;
   weapons.reset();
   sound.setCombo(0);
+  if (!multiplayer.active && (state.mode === 'campaign' || state.mode === 'daily')) {
+    campaign.startWithProps(destruction.props, state.seed, state.lang);
+    state.timeRemaining = campaign.levelConfig?.timeLimitSec || 90;
+    const bossHud = $('boss-hud');
+    if (bossHud) bossHud.hidden = false;
+  } else {
+    campaign.reset();
+    const bossHud = $('boss-hud');
+    if (bossHud) bossHud.hidden = true;
+  }
 }
 
 const multiplayer = createMultiplayer({
@@ -340,9 +384,44 @@ function renderChips() {
     b.title = state.lang === 'en' ? m.descEn : m.descEs;
     b.addEventListener('click', () => {
       state.mode = m.id;
+      if (state.mode === 'campaign') {
+        state.roomId = getLevelConfig(state.campaignLevel).roomId;
+      }
       renderChips();
     });
     modeChips.appendChild(b);
+  }
+
+  const levelChips = $('level-chips');
+  if (levelChips) {
+    levelChips.hidden = state.mode !== 'campaign';
+    if (state.mode === 'campaign') {
+      const prog = loadCampaignProgress();
+      const maxShown = Math.max(CAMPAIGN_LEVELS.length, Math.min(8, prog.unlockedLevel + 1));
+      levelChips.innerHTML = '';
+      for (let lvl = 1; lvl <= maxShown; lvl++) {
+        const cfg = getLevelConfig(lvl);
+        const locked = lvl > prog.unlockedLevel && lvl > 5;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `chip${state.campaignLevel === lvl ? ' active' : ''}`;
+        b.disabled = locked;
+        const best = prog.bestRanks[lvl] ? ` [${prog.bestRanks[lvl]}]` : '';
+        b.textContent = `${state.lang === 'en' ? 'Lvl' : 'Nv'} ${lvl}: ${state.lang === 'en' ? cfg.nameEn : cfg.nameEs}${best}`;
+        b.addEventListener('click', () => {
+          state.campaignLevel = lvl;
+          state.roomId = cfg.roomId;
+          renderChips();
+        });
+        levelChips.appendChild(b);
+      }
+    }
+  }
+
+  const rankBadge = $('landing-rank-badge');
+  if (rankBadge) {
+    const rank = getRankForPoints(globalProfile.totalPoints || 0);
+    rankBadge.textContent = `🏆 ${formatRankName(rank, state.lang)} · ${(globalProfile.totalPoints || 0).toLocaleString()} XP`;
   }
 
   // Weapon dock with crisp SVG icons for desktop & mobile
@@ -539,7 +618,23 @@ function setScreen(next) {
 
 function enterGame(seedText) {
   sound.unlock();
-  loadRoom(state.roomId, seedText || 'DEMO');
+  let roomId = state.roomId;
+  let seed = seedText || 'DEMO';
+  if (!multiplayer.active && (state.mode === 'campaign' || state.mode === 'daily')) {
+    const prep = campaign.prepareLevel(state.campaignLevel, {
+      daily: state.mode === 'daily',
+      language: state.lang,
+    });
+    roomId = prep.roomId;
+    seed = prep.seed;
+    if (prep.forcedNight && !state.night) {
+      state.night = true;
+      env.setNightMode(true);
+    }
+  } else {
+    campaign.reset();
+  }
+  loadRoom(roomId, seed);
   $('menu-popover').classList.remove('open');
   setScreen('playing');
 }
@@ -558,6 +653,51 @@ function finishRun() {
   $('inv-shards').textContent = debris.getTotalCount().toLocaleString();
   $('inv-best').textContent = `$${Math.round(rec.best).toLocaleString()}`;
   $('invoice-record-badge').style.display = rec.isNew ? 'inline-block' : 'none';
+
+  const gradeRow = $('inv-grade-row');
+  const nextBtn = $('inv-next-btn');
+  const globalRow = $('inv-global-row');
+  if (lastCampaignResult) {
+    if (gradeRow) {
+      gradeRow.hidden = false;
+      $('inv-grade').textContent = lastCampaignResult.passed
+        ? `${lastCampaignResult.grade} · ${state.lang === 'en' ? 'PASSED' : 'SUPERADO'}`
+        : `F · ${lastCampaignResult.reason === 'fired' ? (state.lang === 'en' ? 'FIRED (3 STRIKES)' : 'DESPEDIDO (3 AVISOS)') : (state.lang === 'en' ? 'QUOTA MISSED' : 'CUOTA INCOMPLETA')}`;
+    }
+    if (nextBtn) {
+      nextBtn.hidden = !(lastCampaignResult.passed && !lastCampaignResult.isDaily);
+    }
+  } else {
+    if (gradeRow) gradeRow.hidden = true;
+    if (nextBtn) nextBtn.hidden = true;
+  }
+
+  const runMode = multiplayer.active
+    ? (state.mode === 'duel' ? 'duel' : 'coop')
+    : (state.mode === 'daily' ? 'daily' : state.mode === 'campaign' ? 'campaign' : 'solo');
+
+  submitRunScore(globalProfile, {
+    mode: runMode,
+    destroyedValue: Math.round(st.destroyedValue),
+    completed: lastCampaignResult ? lastCampaignResult.passed : true,
+    stealth: Boolean(lastCampaignResult?.stealth),
+    grade: lastCampaignResult?.grade || null,
+    nightMode: state.night,
+    date: lastCampaignResult?.dailyDate || (state.mode === 'daily' ? getTodayDateStr() : undefined),
+  }).then((res) => {
+    globalProfile = res.profile;
+    if (globalRow) {
+      globalRow.hidden = false;
+      const rankTxt = formatRankName(res.rank, state.lang);
+      $('inv-global-xp').textContent = `+${res.pointsEarned.toLocaleString()} XP · ${rankTxt}`;
+    }
+    if (res.newlyUnlocked?.length) {
+      const first = res.newlyUnlocked[0];
+      showToast(`${state.lang === 'en' ? 'Unlocked' : 'Desbloqueado'}: ${state.lang === 'en' ? first.nameEn : first.nameEs}`);
+    }
+    renderChips();
+  });
+
   setScreen('invoice');
 }
 
@@ -636,6 +776,7 @@ function activateFury() {
   state.fury = 0;
   state.furyActive = true;
   state.furyTimeLeft = 7.0;
+  if (campaign.active) campaign.onFuryActivated();
   furyEffects();
 }
 
@@ -729,6 +870,9 @@ function performReleaseAttack() {
   if (spec.isLauncher) {
     sound.playSwing(true);
     destruction.pickupOrThrow(null, state.playerPos, camDir);
+    if (campaign.active) {
+      campaign.onWeaponSwing({ weaponId: spec.id, playerPos: state.playerPos, ray, chargedRatio, isCrit: isChargedCrit });
+    }
     if (!state.reducedMotion) state.shake = Math.max(state.shake, spec.shake);
     return;
   }
@@ -736,6 +880,9 @@ function performReleaseAttack() {
   sound.playSwing(isChargedCrit || spec.id === 'sledge');
 
   const { hit } = destruction.strike(ray, state.playerPos, spec, chargedRatio, state.furyActive);
+  if (campaign.active) {
+    campaign.onWeaponSwing({ weaponId: spec.id, playerPos: state.playerPos, ray, chargedRatio, isCrit: isChargedCrit });
+  }
 
   // Comedic office character dodge if swinging close to a coworker
   if (state.roomId === 'real_office') {
@@ -828,8 +975,8 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'escape' || k === 'p') {
     if (e.repeat || (k === 'p' && e.target.matches?.('input,select,textarea'))) return;
-    for (const id of ['modal-how', 'modal-settings', 'modal-characters']) {
-      if ($(id).classList.contains('open')) { $(id).classList.remove('open'); return; }
+    for (const id of ['modal-how', 'modal-settings', 'modal-characters', 'modal-leaderboard']) {
+      if ($(id)?.classList.contains('open')) { $(id).classList.remove('open'); return; }
     }
     if (state.screen === 'playing') setScreen('paused');
     else if (state.screen === 'paused' || state.screen === 'photo' || state.screen === 'map') setScreen('playing');
@@ -861,6 +1008,10 @@ window.addEventListener('keydown', (e) => {
       $('pause-cam-btn').textContent = `${t.cameraLabel}: ${t.camNames[state.cameraMode]}`;
     } else if (k === 'e') {
       activateFury();
+    } else if (k === 'x' && campaign.active) {
+      campaign.togglePretend();
+    } else if (k === 'control' && campaign.active) {
+      campaign.setCrouching(true);
     } else if (k === 't') {
       sound.unlock();
       pickupOrThrow();
@@ -885,6 +1036,9 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
   keys.delete(k);
+  if (k === 'control' && campaign.active) {
+    campaign.setCrouching(false);
+  }
   if (k === ' ' && state.screen === 'playing' && weapons.isCharging()) {
     performReleaseAttack();
   }
@@ -1204,12 +1358,95 @@ $('chars-save-btn').addEventListener('click', () => {
   showToast(state.lang === 'en' ? 'Character names updated!' : '¡Nombres actualizados!');
 });
 
+$('inv-next-btn')?.addEventListener('click', () => {
+  if (multiplayer.active) return;
+  state.campaignLevel = (state.campaignLevel || 1) + 1;
+  state.mode = 'campaign';
+  enterGame('');
+});
 $('inv-again-btn').addEventListener('click', () => {
   if (multiplayer.active) return multiplayer.start();
+  if (state.mode === 'campaign' || state.mode === 'daily') return enterGame(state.seed);
   loadRoom(state.roomId, state.seed);
   setScreen('playing');
 });
 $('inv-home-btn').addEventListener('click', leaveGame);
+
+$('boss-pretend-btn')?.addEventListener('click', () => {
+  if (campaign.active) campaign.togglePretend();
+});
+
+async function refreshLeaderboardModal() {
+  const rank = getRankForPoints(globalProfile.totalPoints || 0);
+  $('lb-rank-name').textContent = formatRankName(rank, state.lang);
+  $('lb-xp-total').textContent = `${(globalProfile.totalPoints || 0).toLocaleString()} XP Global`;
+  $('lb-copy-code').textContent = globalProfile.recoveryCode || 'SMASH-LOCAL';
+  $('lb-nick-input').value = globalProfile.nickname || 'Jugador';
+
+  const listEl = $('lb-list');
+  const statusEl = $('lb-status');
+  listEl.innerHTML = '';
+  statusEl.textContent = state.lang === 'en' ? 'Loading leaderboard…' : 'Cargando ranking…';
+
+  const date = currentLbBoard === 'daily' ? getTodayDateStr() : undefined;
+  const res = await fetchLeaderboard(currentLbBoard, { date, limit: 25 });
+  if (res.offline) {
+    statusEl.textContent = state.lang === 'en'
+      ? 'Offline mode — Global XP is saved locally and syncs online.'
+      : 'Modo sin conexión — tus puntos globales se guardan localmente y se sincronizan en línea.';
+    return;
+  }
+  if (!res.entries.length) {
+    statusEl.textContent = state.lang === 'en'
+      ? 'No entries yet — finish a run to claim #1!'
+      : 'Aún no hay puntajes aquí — ¡termina una partida para tomar el #1!';
+    return;
+  }
+  statusEl.textContent = '';
+  res.entries.forEach((entry, idx) => {
+    const li = document.createElement('li');
+    const scoreVal = Number(entry.score ?? entry.totalPoints ?? 0);
+    li.innerHTML = `<span>#${idx + 1} ${entry.nickname || 'Agent'}</span><strong>${scoreVal.toLocaleString()}</strong>`;
+    listEl.appendChild(li);
+  });
+}
+
+$('open-leaderboard-btn')?.addEventListener('click', async () => {
+  $('modal-leaderboard').classList.add('open');
+  globalProfile = await syncProfileWithServer(globalProfile);
+  refreshLeaderboardModal();
+});
+$('lb-tabs')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-board]');
+  if (!btn) return;
+  currentLbBoard = btn.dataset.board;
+  $('lb-tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+  refreshLeaderboardModal();
+});
+$('lb-nick-save')?.addEventListener('click', async () => {
+  const nick = $('lb-nick-input').value.trim();
+  globalProfile = await syncProfileWithServer(globalProfile, { nickname: nick });
+  renderChips();
+  refreshLeaderboardModal();
+  showToast(state.lang === 'en' ? 'Profile saved!' : '¡Perfil guardado!');
+});
+$('lb-copy-code')?.addEventListener('click', () => {
+  if (!globalProfile.recoveryCode) return;
+  navigator.clipboard?.writeText(globalProfile.recoveryCode).catch(() => {});
+  showToast(state.lang === 'en' ? 'Recovery code copied!' : '¡Código de respaldo copiado!');
+});
+$('lb-recover-btn')?.addEventListener('click', async () => {
+  const res = await recoverProfileFromServer($('lb-recover-input').value);
+  if (!res.ok) {
+    showToast(state.lang === 'en' ? 'Code not found' : 'Código no encontrado');
+    return;
+  }
+  globalProfile = res.profile;
+  $('lb-recover-input').value = '';
+  renderChips();
+  refreshLeaderboardModal();
+  showToast(state.lang === 'en' ? 'Profile restored!' : '¡Perfil restaurado!');
+});
 
 // Virtual Joystick (left thumb analog move)
 const joyEl = $('touch-joy');
@@ -1560,6 +1797,51 @@ function loop(now) {
     }
 
     const st = destruction.getStats();
+    if (!multiplayer.active && campaign.active) {
+      const cSnap = campaign.step(dt, elapsed, {
+        playerPos: state.playerPos,
+        props: destruction.props,
+        destroyedValue: st.destroyedValue,
+        moveSpeed: moveMag,
+      });
+      if (cSnap) {
+        state.timeRemaining = cSnap.timeRemainingSec;
+        if (now - lastBossHudAt > 120) {
+          lastBossHudAt = now;
+          const bHud = $('boss-hud');
+          if (bHud) {
+            bHud.hidden = false;
+            $('boss-lvl-title').textContent = state.lang === 'en' ? cSnap.level.nameEn : cSnap.level.nameEs;
+            const strikesEl = $('boss-strikes');
+            strikesEl.textContent = `⚠ ${cSnap.strikes}/${cSnap.maxStrikes}`;
+            strikesEl.classList.toggle('danger', cSnap.strikes >= cSnap.maxStrikes - 1);
+            $('boss-quota').textContent = `${state.lang === 'en' ? 'Quota' : 'Cuota'}: $${Math.round(st.destroyedValue).toLocaleString()} / $${cSnap.cashQuota.toLocaleString()}`;
+            const badge = $('boss-state-badge');
+            const bState = cSnap.boss?.state || 'absent';
+            const stateLabels = state.lang === 'en'
+              ? { absent: 'AWAY', entering: 'ENTERING!', patrol: 'PATROL', investigating: 'CHECKING NOISE', chasing: 'SPOTTED!', scared: 'SCARED!' }
+              : { absent: 'AUSENTE', entering: '¡ENTRANDO!', patrol: 'PATRULLANDO', investigating: 'INVESTIGANDO', chasing: '¡TE VIO!', scared: '¡HUYENDO!' };
+            badge.textContent = stateLabels[bState] || bState.toUpperCase();
+            badge.className = `boss-badge${bState === 'chasing' ? ' alert' : (bState === 'investigating' || bState === 'entering') ? ' warn' : bState === 'scared' ? ' scared' : ''}`;
+            $('boss-noise-fill').style.width = `${Math.min(100, Math.round(cSnap.noise || 0))}%`;
+            const objList = $('boss-objectives');
+            if (objList) {
+              objList.innerHTML = cSnap.objectives
+                .map((o) => `<li class="${o.completed ? 'done' : o.failed ? 'failed' : ''}">${o.completed ? '✓' : o.failed ? '✕' : '•'} ${o.label}</li>`)
+                .join('');
+            }
+            const pBtn = $('boss-pretend-btn');
+            if (pBtn) {
+              pBtn.hidden = !cSnap.canPretend;
+              pBtn.classList.toggle('active', cSnap.pretending);
+              pBtn.textContent = cSnap.pretending
+                ? (state.lang === 'en' ? '[X] Working… (stay still)' : '[X] Disimulando… (quieto)')
+                : (state.lang === 'en' ? '[X] Pretend to work' : '[X] Disimular trabajo');
+            }
+          }
+        }
+      }
+    }
     hud.render(dt, {
       screen: 'playing',
       copy: COPY[state.lang],

@@ -97,7 +97,8 @@ export function createHudCanvas(canvas) {
   }
 
   function drawScore(ctx, state, w, isCompact, tlY, tlH) {
-    const seconds = state.mode === 'timed60' ? state.timeRemaining : state.elapsedRun;
+    const isCountdown = state.mode === 'timed60' || state.mode === 'campaign' || state.mode === 'daily';
+    const seconds = isCountdown ? state.timeRemaining : state.elapsedRun;
     const key = [Math.floor(seconds * 20), state.destroyedCount, state.totalCount, state.shardsCount, state.fury, state.fps].join('/');
     if (key === lastScore) return;
     lastScore = key;
@@ -114,8 +115,8 @@ export function createHudCanvas(canvas) {
     ctx.stroke();
 
     const padX = isCompact ? 10 : 14;
-    const clockText = state.mode === 'timed60' ? formatTime(state.timeRemaining) : formatTime(state.elapsedRun);
-    ctx.fillStyle = state.mode === 'timed60' && state.timeRemaining < 10 ? '#f33919' : '#fcfcf9';
+    const clockText = isCountdown ? formatTime(state.timeRemaining) : formatTime(state.elapsedRun);
+    ctx.fillStyle = isCountdown && state.timeRemaining < 10 ? '#f33919' : '#fcfcf9';
     ctx.font = isCompact ? '400 20px "Anton", sans-serif' : '400 28px "Anton", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';

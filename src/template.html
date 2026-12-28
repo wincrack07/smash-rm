@@ -57,6 +57,7 @@
           <div id="mode-chips" class="chip-row"></div>
           <button id="landing-chars-btn" type="button" class="chip chars-chip">Colegas (5)</button>
         </div>
+        <div id="level-chips" class="chip-row level-chips" hidden></div>
       </div>
 
       <section class="online-actions" aria-labelledby="mp-label">
@@ -69,6 +70,9 @@
           <button id="join-room" type="button" class="btn-outline">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-9M3 12h12m-5-5 5 5-5 5"/></svg>
             <span data-mp="joinCode">Unirme con código</span>
+          </button>
+          <button id="open-leaderboard-btn" type="button" class="btn-outline rank-pill-btn">
+            <span id="landing-rank-badge">🏆 Ranking · 0 XP</span>
           </button>
         </div>
       </section>
@@ -175,6 +179,23 @@
       <span id="ko-caption"></span>
       <span id="ko-timer"></span>
     </div>
+    <div id="boss-hud" class="boss-hud" hidden>
+      <div class="boss-hud-row">
+        <strong id="boss-lvl-title">Nivel 1</strong>
+        <span id="boss-strikes" class="boss-strikes">⚠ 0/3</span>
+      </div>
+      <div class="boss-hud-row">
+        <span id="boss-quota">Cuota: $0 / $2,500</span>
+        <span id="boss-state-badge" class="boss-badge">AUSENTE</span>
+      </div>
+      <div class="boss-noise-wrap">
+        <span class="boss-noise-lbl">RUIDO</span>
+        <div class="boss-noise-track"><i id="boss-noise-fill"></i></div>
+      </div>
+      <ul id="boss-objectives" class="boss-objectives"></ul>
+      <button id="boss-pretend-btn" type="button" class="boss-pretend-btn" hidden>[X] Disimular trabajo</button>
+    </div>
+
     <div id="weapon-dock" class="weapon-dock"></div>
     <div id="hint-bar" class="hint-bar" role="status"></div>
   </div>
@@ -375,10 +396,51 @@
       <div class="key-row"><span id="inv-lbl-combo">Mejor racha</span><strong id="inv-combo">×0</strong></div>
       <div class="key-row"><span id="inv-lbl-shards">Fragmentos</span><strong id="inv-shards">0</strong></div>
       <div class="key-row"><span id="inv-lbl-best">Récord guardado</span><strong id="inv-best">$0</strong></div>
+      <div id="inv-global-row" class="key-row" hidden><span>Puntos globales</span><strong id="inv-global-xp">+0 XP</strong></div>
+      <div id="inv-grade-row" class="key-row" hidden><span>Calificación</span><strong id="inv-grade">S</strong></div>
       <p class="room-note" id="replay-note" data-mp="replayNote" hidden></p>
       <div class="modal-actions">
+        <button id="inv-next-btn" class="btn-lime" hidden>Siguiente nivel →</button>
         <button id="inv-again-btn" class="btn-primary">Destrozar otra vez</button>
         <button id="inv-home-btn" class="btn-outline">Otro cuarto</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Leaderboard & Profile Modal -->
+  <div id="modal-leaderboard" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card lb-card">
+      <div class="modal-head">
+        <h3 id="lb-title">Ranking Global y Perfil</h3>
+        <button class="modal-close" data-close="modal-leaderboard">×</button>
+      </div>
+      <div class="lb-profile-box">
+        <div class="lb-profile-top">
+          <div>
+            <strong id="lb-rank-name">Pasante</strong>
+            <div id="lb-xp-total" class="lb-xp-sub">0 XP Global</div>
+          </div>
+          <button id="lb-copy-code" type="button" class="btn-outline lb-code-btn" title="Copiar código de respaldo">SMASH-XXXX-XXXX</button>
+        </div>
+        <div class="lb-nick-row">
+          <input id="lb-nick-input" maxlength="16" placeholder="Tu apodo" />
+          <button id="lb-nick-save" type="button" class="btn-primary">Guardar</button>
+        </div>
+        <div class="lb-recover-row">
+          <input id="lb-recover-input" maxlength="18" placeholder="Código respaldo (SMASH-...)" />
+          <button id="lb-recover-btn" type="button" class="btn-outline">Restaurar</button>
+        </div>
+      </div>
+      <div class="lb-tabs" id="lb-tabs">
+        <button type="button" class="chip active" data-board="global">Global</button>
+        <button type="button" class="chip" data-board="daily">Diario</button>
+        <button type="button" class="chip" data-board="coop">Co-op</button>
+        <button type="button" class="chip" data-board="duel">Duelo</button>
+      </div>
+      <ol id="lb-list" class="lb-list"></ol>
+      <p id="lb-status" class="modal-note"></p>
+      <div class="modal-actions">
+        <button class="btn-primary" data-close="modal-leaderboard">Cerrar</button>
       </div>
     </div>
   </div>

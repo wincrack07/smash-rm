@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Match, settingsFor } from './match.js';
+import { GlobalLeaderboardDO as GlobalLeaderboardCore, routeLeaderboardRequest } from './leaderboard.js';
 import { CODE_CHARS, CODE_LENGTH, MAX_PLAYERS, validCode } from '../src/multiplayer/protocol.js';
 
 const EMPTY_TTL = 90000;
@@ -22,6 +23,8 @@ export default {
     const url = new URL(request.url);
     const origin = request.headers.get('Origin');
     if (origin && origin !== url.origin) return json({ error: 'origin' }, 403);
+    const lbRes = await routeLeaderboardRequest(request, env, ctx);
+    if (lbRes) return lbRes;
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       if (!request.headers.get('Content-Type')?.startsWith('application/json') ||
           Number(request.headers.get('Content-Length') || Infinity) > 1024) return json({ error: 'invalid' }, 400);
@@ -293,5 +296,16 @@ export class SmashRoom extends DurableObject {
 
   webSocketError(ws) {
     this.disconnect(ws);
+  }
+}
+
+export class GlobalLeaderboardDO extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.inner = new GlobalLeaderboardCore(ctx, env);
+  }
+
+  fetch(request) {
+    return this.inner.fetch(request);
   }
 }

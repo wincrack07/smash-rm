@@ -284,7 +284,12 @@ export function createRoomUi(state, handlers) {
     try { localStorage.setItem(nameKey, name.value.trim()); } catch {}
     handlers.enter({
       code: joining ? code.value : null, name: name.value.trim(), operator,
-      settings: { roomId: state.roomId, mode: state.mode, seed: $('seed-input').value, combat },
+      settings: {
+        roomId: state.roomId,
+        mode: ['free', 'timed60', 'clear'].includes(state.mode) ? state.mode : 'free',
+        seed: $('seed-input').value,
+        combat,
+      },
     });
   };
 

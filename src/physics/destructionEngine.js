@@ -165,10 +165,25 @@ export function createDestructionEngine(scene, debris, callbacks) {
     else callbacks.onThrow();
   }
 
+  function restoreProp(propId) {
+    const p = sim.props.find((item) => item.id === propId);
+    if (!p || !p.destroyed) return false;
+    p.destroyed = false;
+    p.hp = p.maxHp;
+    p.heldBy = null;
+    p.hissing = false;
+    p.updateVisualDamage?.(1);
+    if (p.mesh) {
+      p.mesh.visible = true;
+      scene.add(p.mesh);
+    }
+    return true;
+  }
+
   return {
     props: sim.props, addProps: sim.addProps, getHeldProp: sim.getHeldProp,
     getStats: sim.getStats, raycastProps: sim.raycastProps, strike: sim.strike,
-    loadProps, pickupOrThrow, update, applyFrame,
+    loadProps, pickupOrThrow, update, applyFrame, restoreProp,
     setQualityScale: (scale) => { qualityScale = scale; },
   };
 }

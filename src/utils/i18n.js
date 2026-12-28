@@ -52,6 +52,8 @@ export const ROOM_PRESETS = [
 ];
 
 export const GAME_MODES = [
+  { id: 'campaign', labelEs: 'Turno del Jefe', labelEn: 'Boss Shift', descEs: '5 niveles · sigilo, cámaras y reconstrucción', descEn: '5 levels · stealth, cameras & repair drones' },
+  { id: 'daily', labelEs: 'Desafío Diario', labelEn: 'Daily Run', descEs: 'Misma semilla global hoy · Ranking diario', descEn: 'Same worldwide seed today · Daily board' },
   { id: 'free', labelEs: 'Libre', labelEn: 'Free', descEs: 'Sin reloj · cajas extra (G)', descEn: 'No timer · supply crates (G)' },
   { id: 'timed60', labelEs: '60s', labelEn: '60s', descEs: 'Máximo valor en 1 minuto', descEn: 'Max value in 1 minute' },
   { id: 'clear', labelEs: '100%', labelEn: '100%', descEs: 'Demolición total cronometrada', descEn: 'Timed full demolition' },
