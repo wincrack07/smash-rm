@@ -105,7 +105,8 @@ export function createMultiplayer({
       state.furyTimeLeft = Math.max(0, player.furyUntil - net.now()) / 1000;
       state.furyActive = state.furyTimeLeft > 0;
     }
-    ui.render(room, self);
+    if (msg.type === 'frame') ui.updateScores();
+    else ui.render(room, self);
   }
 
   function enterState(next) {
@@ -218,7 +219,8 @@ export function createMultiplayer({
         countdown.animate([{ scale: '1.45', opacity: 0.3 }, { scale: '1', opacity: 1 }], { duration: 190, easing: 'ease-out' });
       }
     }
-    countdown.hidden = !label || state.screen !== 'playing' || !net.ready;
+    const hide = !label || state.screen !== 'playing' || !net.ready;
+    if (countdown.hidden !== hide) countdown.hidden = hide;
   }
 
   function ready() {

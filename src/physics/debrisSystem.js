@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { ROOM_W, ROOM_D } from '../engine/sceneSetup.js';
-import { createPaperTexture, createFloorDecalTexture, createDustTexture } from '../engine/textures.js';
+import { createPaperTexture, createFloorDecalTexture } from '../engine/textures.js';
 
-class InstancedPool {
+export class InstancedPool {
   constructor(scene, geometry, material, maxCount, opts = {}) {
     this.maxCount = maxCount;
     this.gravity = opts.gravity ?? -15.5;
@@ -20,39 +20,30 @@ class InstancedPool {
     this.mesh.receiveShadow = false;
     this.mesh.count = 0;
 
-    // Initialize instance colors so setColorAt works safely
+    // Establish the instanced color shader before the first impact.
     this._tmpColor = new THREE.Color('#ffffff');
-    for (let i = 0; i < maxCount; i++) this.mesh.setColorAt(i, this._tmpColor);
+    this.mesh.setColorAt(0, this._tmpColor);
+    this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
 
     this.cursor = 0;
     this.activeCount = 0;
-    this.items = new Array(maxCount).fill(null).map(() => ({
-      active: false,
-      settled: false,
-      pos: new THREE.Vector3(),
-      vel: new THREE.Vector3(),
-      rot: new THREE.Euler(),
-      angVel: new THREE.Vector3(),
-      scale: new THREE.Vector3(1, 1, 1),
-      life: 0,
-      maxLife: 1,
-      phase: 0,
-    }));
+    this.movingCount = 0;
+    this.items = [];
 
     this.dummy = new THREE.Object3D();
     scene.add(this.mesh);
   }
 
   spawn(pos, vel, colorHex, opts = {}) {
-    const idx = this.cursor;
-    this.cursor = (this.cursor + 1) % this.maxCount;
-    if (this.activeCount < this.maxCount) {
-      this.activeCount++;
-      this.mesh.count = this.activeCount;
-    }
-
-    const it = this.items[idx];
-    it.active = true;
+    const full = this.activeCount === this.maxCount;
+    const idx = full ? this.cursor : this.activeCount++;
+    if (full) this.cursor = (this.cursor + 1) % this.maxCount;
+    this.mesh.count = this.activeCount;
+    const it = this.items[idx] ??= {
+      pos: new THREE.Vector3(), vel: new THREE.Vector3(),
+      rot: new THREE.Euler(), angVel: new THREE.Vector3(), scale: new THREE.Vector3(),
+    };
+    if (!full || it.settled) this.movingCount++;
     it.settled = false;
     it.pos.copy(pos);
     it.vel.copy(vel);
@@ -76,8 +67,8 @@ class InstancedPool {
 
     this._tmpColor.set(colorHex);
     this.mesh.setColorAt(idx, this._tmpColor);
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-    this.updateMatrixAt(idx, it);
+    this.mesh.instanceColor.needsUpdate = true;
+    // The next simulation tick writes the matrix once, before drawing.
   }
 
   updateMatrixAt(idx, it) {
@@ -101,26 +92,29 @@ class InstancedPool {
   }
 
   update(dt, elapsed) {
-    if (this.activeCount === 0) return;
-    let dirty = false;
+    if (this.movingCount === 0) return;
     const hw = ROOM_W / 2 - 0.16;
     const hd = ROOM_D / 2 - 0.16;
 
     for (let i = 0; i < this.activeCount; i++) {
       const it = this.items[i];
-      if (!it.active || it.settled) continue;
-      dirty = true;
+      if (it.settled) continue;
       it.life += dt;
 
-      if (this.isSpark || this.isDust) {
-        if (it.life >= it.maxLife) {
-          it.active = false;
-          it.settled = true;
-          this.dummy.scale.set(0, 0, 0);
-          this.dummy.updateMatrix();
-          this.mesh.setMatrixAt(i, this.dummy.matrix);
-          continue;
+      if ((this.isSpark || this.isDust) && it.life >= it.maxLife) {
+        // Pack transient instances densely. Process the replacement at i
+        // immediately so it writes its own matrix and ages exactly once.
+        const last = --this.activeCount;
+        this.mesh.count = last;
+        this.movingCount--;
+        if (i !== last) {
+          this.items[i] = this.items[last];
+          this.items[last] = it;
+          this.mesh.instanceColor.copyAt(i, this.mesh.instanceColor, last);
+          this.mesh.instanceColor.needsUpdate = true;
+          i--;
         }
+        continue;
       }
 
       if (this.isPaper) {
@@ -152,7 +146,7 @@ class InstancedPool {
 
         if (it.pos.y <= this.floorY) {
           it.pos.y = this.floorY;
-          if (Math.abs(it.vel.y) > 0.7 && !this.isPaper) {
+          if (this.isSpark || (Math.abs(it.vel.y) > 0.7 && !this.isPaper)) {
             it.vel.y *= -this.bounce;
             it.vel.x *= 0.72;
             it.vel.z *= 0.72;
@@ -161,6 +155,7 @@ class InstancedPool {
             it.vel.set(0, 0, 0);
             it.angVel.set(0, 0, 0);
             it.settled = true;
+            this.movingCount--;
             if (this.isPaper) {
               it.rot.x = -Math.PI / 2 + (Math.random() - 0.5) * 0.08;
               it.rot.z = (Math.random() - 0.5) * 0.08;
@@ -174,17 +169,14 @@ class InstancedPool {
       this.updateMatrixAt(i, it);
     }
 
-    if (dirty) this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceMatrix.needsUpdate = true;
   }
 
   clear() {
     this.activeCount = 0;
+    this.movingCount = 0;
     this.cursor = 0;
     this.mesh.count = 0;
-    for (const it of this.items) {
-      it.active = false;
-      it.settled = false;
-    }
   }
 
   getTotalSpawned() {
@@ -231,7 +223,7 @@ export function createDebrisSystem(scene) {
   });
 
   // Dust / CO2 foam puffs
-  const dustGeo = new THREE.SphereGeometry(0.18, 7, 7);
+  const dustGeo = new THREE.IcosahedronGeometry(0.18, 0);
   const dustMat = new THREE.MeshBasicMaterial({
     color: '#ffffff',
     transparent: true,
@@ -255,26 +247,35 @@ export function createDebrisSystem(scene) {
     water: new THREE.MeshBasicMaterial({ map: createFloorDecalTexture('water'), transparent: true, opacity: 0.72, depthWrite: false }),
     glass: new THREE.MeshBasicMaterial({ map: createFloorDecalTexture('glass'), transparent: true, opacity: 0.55, depthWrite: false }),
   };
-  const decals = [];
-  const maxDecals = 48;
+  const poolList = Object.values(pools);
+  const decalPlane = new THREE.PlaneGeometry(1.15, 1.15);
+  const decal = new THREE.Object3D();
+  const maxDecals = 16;
+  const decals = {};
+  for (const [type, mat] of Object.entries(decalMats)) {
+    const mesh = new THREE.InstancedMesh(decalPlane, mat, maxDecals);
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    decals[type] = { mesh, cursor: 0 };
+  }
 
   function addFloorDecal(x, z, type = 'scorch', scale = 1.0) {
-    if (decals.length >= maxDecals) {
-      const old = decals.shift();
-      scene.remove(old);
-    }
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.15 * scale, 1.15 * scale), decalMats[type] || decalMats.glass);
-    m.rotation.x = -Math.PI / 2;
-    m.rotation.z = Math.random() * Math.PI * 2;
-    m.position.set(x, 0.01 + decals.length * 0.0002, z);
-    scene.add(m);
-    decals.push(m);
+    const pool = decals[type] || decals.glass;
+    decal.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI * 2);
+    decal.scale.setScalar(scale);
+    decal.position.set(x, 0.01 + pool.cursor * 0.0002, z);
+    decal.updateMatrix();
+    pool.mesh.setMatrixAt(pool.cursor, decal.matrix);
+    pool.mesh.instanceMatrix.needsUpdate = true;
+    pool.mesh.count = Math.min(maxDecals, pool.mesh.count + 1);
+    pool.cursor = (pool.cursor + 1) % maxDecals;
   }
 
   function burst(origin, materialType, dir, opts = {}) {
     const power = opts.power ?? 1.0;
     const scaleMult = opts.qualityScale ?? 1.0;
-    const countBase = Math.max(4, Math.round((opts.count ?? 22) * scaleMult));
+    const countBase = Math.max(0, Math.round((opts.count ?? 22) * scaleMult));
     const pushDir = dir ? dir.clone().normalize() : new THREE.Vector3(0, 1, 0);
 
     const tmpVel = new THREE.Vector3();
@@ -379,13 +380,15 @@ export function createDebrisSystem(scene) {
   }
 
   function update(dt, elapsed) {
-    Object.values(pools).forEach((p) => p.update(dt, elapsed));
+    for (const p of poolList) p.update(dt, elapsed);
   }
 
   function clear() {
-    Object.values(pools).forEach((p) => p.clear());
-    for (const d of decals) scene.remove(d);
-    decals.length = 0;
+    for (const p of poolList) p.clear();
+    for (const pool of Object.values(decals)) {
+      pool.cursor = 0;
+      pool.mesh.count = 0;
+    }
   }
 
   function getTotalCount() {

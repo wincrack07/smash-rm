@@ -7,6 +7,8 @@ import {
   createDustTexture,
 } from './textures.js';
 import { createRealOfficeArchitecture } from './realOfficeEnv.js';
+import { createAutoQuality } from './autoQuality.js';
+import { createFastLighting } from './fastLighting.js';
 import { mergeGroupMeshes } from '../utils/meshOptimize.js';
 
 import { ROOM_W, ROOM_D, ROOM_H } from '../rooms/dimensions.js';
@@ -15,14 +17,11 @@ export { ROOM_W, ROOM_D, ROOM_H };
 export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuality = 'auto', initialNight = false) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: initialQuality !== 'low',
+    antialias: initialQuality === 'high',
     powerPreference: 'high-performance',
     preserveDrawingBuffer: false, // Photo Mode renders synchronously right before toDataURL
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
 
@@ -33,7 +32,8 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuali
   const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 90);
   camera.position.set(0, 1.66, 4.4);
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  const fast = createFastLighting();
+  let pmrem = null;
   let envDay = null;
   let envNight = null;
 
@@ -73,27 +73,18 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuali
   nightCyanGlow.visible = false;
   scene.add(nightCyanGlow);
 
-  // Dynamic impact flash lights pool (3 lights, 120ms bursts)
-  const impactLights = [];
-  for (let i = 0; i < 3; i++) {
-    const l = new THREE.PointLight('#d2ff47', 0, 7, 2);
-    l.visible = false;
-    scene.add(l);
-    impactLights.push({ light: l, life: 0, maxLife: 0.14, peak: 8 });
-  }
-  let nextImpactLight = 0;
-
+  // Keep the light count constant. Changing it in the middle of a swing
+  // recompiles every lit material just as the first debris appears.
+  const impact = new THREE.PointLight('#d2ff47', 0, 7, 2);
+  scene.add(impact);
+  let impactLife = 0, impactDuration = 1, impactPeak = 0;
   function spawnImpactLight(pos, color = '#d2ff47', intensity = 7, duration = 0.14) {
-    if (graphicsMode === 'low' || autoStep >= 2) return;
-    const slot = impactLights[nextImpactLight % impactLights.length];
-    nextImpactLight++;
-    slot.light.color.set(color);
-    slot.light.position.set(pos.x, Math.max(0.25, pos.y), pos.z);
-    slot.light.intensity = intensity;
-    slot.light.visible = true;
-    slot.life = duration;
-    slot.maxLife = duration;
-    slot.peak = intensity;
+    if (intensity < impact.intensity) return;
+    impact.color.set(color);
+    impact.position.set(pos.x, Math.max(0.25, pos.y), pos.z);
+    impact.intensity = impactPeak = intensity;
+    impactLife = impactDuration = duration;
+    fast.flash(impact);
   }
 
   // Room architecture
@@ -176,6 +167,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuali
   let skyNightTex = null;
   const skyMat = new THREE.MeshBasicMaterial({ map: skyDayTex });
   const skyWindow = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 2.35), skyMat);
+  skyWindow.renderOrder = 1;
   skyWindow.position.set(0, 3.25, -ROOM_D / 2 + 0.03);
   roomGroup.add(skyWindow);
 
@@ -376,6 +368,38 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuali
   const dustPoints = new THREE.Points(dustGeo, dustMat);
   scene.add(dustPoints);
 
+  // A single translucent draw grounds furniture in Auto without rendering
+  // the room a second time from the sun's point of view.
+  const contacts = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: dustMat.map, color: 0x000000, transparent: true, depthWrite: false, opacity: 0.54 }),
+    64,
+  );
+  contacts.frustumCulled = false;
+  contacts.count = 0;
+  contacts.renderOrder = -1;
+  scene.add(contacts);
+  const contactMatrix = new THREE.Matrix4(), contactScale = new THREE.Vector3();
+  const contactCache = [];
+  function updateContacts(props) {
+    let count = 0;
+    if (graphicsMode === 'auto') {
+      for (const p of props) {
+        if (p.destroyed || p.heldBy || p.position.y > 0.04 || p.hanging || p.wallMounted) continue;
+        if (count === contacts.instanceMatrix.count) break;
+        contactScale.set(p.halfExtents.x * 1.7 + 0.1, 1, p.halfExtents.z * 1.7 + 0.1);
+        contactMatrix.makeRotationY(p.rotation.y).scale(contactScale).setPosition(p.position.x, 0.005, p.position.z);
+        if (!contactCache[count]?.equals(contactMatrix)) {
+          (contactCache[count] ??= new THREE.Matrix4()).copy(contactMatrix);
+          contacts.setMatrixAt(count, contactMatrix);
+          contacts.instanceMatrix.needsUpdate = true;
+        }
+        count++;
+      }
+    }
+    contacts.count = count;
+  }
+
   let isNightMode = initialNight;
   let graphicsMode = initialQuality;
   let envOfficeDay = null;
@@ -399,7 +423,8 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuali
     isNightMode = Boolean(enabled);
     if (!archMode) return;
     realOffice.setNightMode(isNightMode);
-    const low = graphicsMode === 'low';
+    const low = graphicsMode !== 'high';
+    if (!low && !pmrem) pmrem = new THREE.PMREMGenerator(renderer);
     if (low) scene.environment = null;
     else if (archMode === 'real_office') {
       scene.environment = isNightMode
@@ -452,6 +477,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuali
         dustPoints.visible = false;
         renderer.toneMappingExposure = 1.02;
       }
+      fast.setup(sun, isNightMode, true);
       applyVisibility();
       return;
     }
@@ -494,7 +520,7 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuali
       dayBeams.forEach((b) => { b.visible = false; });
       dustMat.color.set('#44f5ff');
       dustMat.opacity = 0.5;
-      dustPoints.visible = graphicsMode !== 'low';
+      dustPoints.visible = graphicsMode !== 'low' && auto.scale === 1;
       renderer.toneMappingExposure = 1.18;
     } else {
       scene.background.set('#c6d8d2');
@@ -526,12 +552,13 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuali
       dayBeams.forEach((b) => { b.visible = true; });
       dustMat.color.set('#ffe6a3');
       dustMat.opacity = 0.4;
-      dustPoints.visible = graphicsMode !== 'low';
+      dustPoints.visible = graphicsMode !== 'low' && auto.scale === 1;
       renderer.toneMappingExposure = 1.06;
     }
     floorMat.needsUpdate = true;
     wallMat.needsUpdate = true;
     skyMat.needsUpdate = true;
+    fast.setup(sun, isNightMode, false);
     applyVisibility();
   }
 
@@ -563,70 +590,52 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuali
     if (prevNight) prevNight.dispose();
   }
 
-  let autoStep = 0;
+  const auto = createAutoQuality();
 
-  function lowPixelRatio() {
-    // Limit 3D fill rate independently of the full-resolution HUD and controls.
-    return Math.min(0.9, Math.sqrt(390000 / (window.innerWidth * window.innerHeight)));
+  function pixelRatio() {
+    const pixels = Math.max(1, window.innerWidth * window.innerHeight);
+    const mobile = window.innerWidth <= 760 || window.matchMedia?.('(pointer: coarse)').matches;
+    const dpr = window.devicePixelRatio || 1;
+    if (graphicsMode === 'high') return Math.min(dpr, 1.75, Math.sqrt(2750000 / pixels));
+    if (graphicsMode === 'low') return Math.min(0.8, Math.sqrt(300000 / pixels));
+    const base = Math.min(dpr, mobile ? 1.1 : 1.2, Math.sqrt((mobile ? 510000 : 980000) / pixels));
+    return base * auto.scale;
   }
 
   function applyGraphicsQuality(mode) {
     const previous = graphicsMode;
     graphicsMode = mode || 'auto';
-    autoStep = 0;
-    const dpr = window.devicePixelRatio || 1;
-    if (graphicsMode === 'low') {
-      renderer.setPixelRatio(lowPixelRatio());
-      renderer.shadowMap.enabled = false;
-      dustPoints.visible = false;
-    } else if (graphicsMode === 'high') {
-      renderer.setPixelRatio(Math.min(dpr, 1.75));
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      sun.shadow.mapSize.set(1536, 1536);
-      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-      dustPoints.visible = archMode !== 'real_office';
-    } else {
-      const isMobile = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches || window.innerWidth <= 760);
-      renderer.setPixelRatio(Math.min(dpr, isMobile ? 1.0 : 1.25));
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFShadowMap;
-      const sm = isMobile ? 512 : 768;
-      sun.shadow.mapSize.set(sm, sm);
-      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-      dustPoints.visible = archMode !== 'real_office';
-    }
-    if ((previous === 'low') !== (graphicsMode === 'low')) setNightMode(isNightMode);
+    auto.reset();
+    const high = graphicsMode === 'high';
+    impact.visible = high;
+    renderer.shadowMap.enabled = high;
+    sun.shadow.mapSize.set(1024, 1024);
+    if (sun.shadow.map && !high) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    renderer.setPixelRatio(pixelRatio());
+    dustPoints.visible = archMode !== 'real_office' && graphicsMode !== 'low';
+    if ((previous === 'high') !== high) setNightMode(isNightMode);
   }
 
-  function stepDownAutoQuality() {
-    if (graphicsMode !== 'auto') return false;
-    if (autoStep === 0) {
-      autoStep = 1;
-      renderer.setPixelRatio(1);
-      dustPoints.visible = false;
-      return true;
-    }
-    if (autoStep === 1) {
-      autoStep = 2;
-      renderer.shadowMap.enabled = false;
-      return true;
-    }
-    if (autoStep === 2) {
-      autoStep = 3;
-      renderer.setPixelRatio(lowPixelRatio());
-      return true;
-    }
-    return false;
+  function adaptQuality(dt) {
+    if (graphicsMode !== 'auto' || !auto.sample(dt)) return false;
+    renderer.setPixelRatio(pixelRatio());
+    dustPoints.visible = archMode !== 'real_office' && auto.scale === 1;
+    return true;
   }
 
   function resize() {
-    if (graphicsMode === 'low' || autoStep === 3) renderer.setPixelRatio(lowPixelRatio());
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = window.innerWidth, h = window.innerHeight;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    renderer.setDrawingBufferSize(w, h, pixelRatio());
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+  }
+
+  function render(props) {
+    updateContacts(props);
+    if (graphicsMode === 'high') renderer.render(scene, camera);
+    else fast.render(renderer, scene, camera);
   }
 
   function updateAtmosphere(dt, elapsed) {
@@ -639,19 +648,17 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuali
       }
       dustGeo.attributes.position.needsUpdate = true;
     }
-    for (const slot of impactLights) {
-      if (slot.life > 0) {
-        slot.life = Math.max(0, slot.life - dt);
-        slot.light.intensity = slot.peak * (slot.life / slot.maxLife);
-        if (slot.life === 0) slot.light.visible = false;
-      }
+    if (impactLife > 0) {
+      impactLife = Math.max(0, impactLife - dt);
+      impact.intensity = impactPeak * (impactLife / impactDuration);
+      fast.flash(impact);
     }
   }
 
   applyGraphicsQuality(initialQuality);
 
   return {
-    renderer,
+    renderer, render,
     scene,
     camera,
     roomGroup,
@@ -662,7 +669,8 @@ export function createRoomEnvironment(canvas, initialSeed = 'DEMO', initialQuali
     setCeilingVisible,
     updateSeedLabel,
     applyGraphicsQuality,
-    stepDownAutoQuality,
+    adaptQuality,
+    getRenderScale: () => auto.scale,
     resize,
     updateAtmosphere,
     isNight: () => isNightMode,

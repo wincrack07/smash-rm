@@ -42,7 +42,6 @@ const state = {
   furyTimeLeft: 0,
   elapsedRun: 0,
   timeRemaining: 60,
-  hitstop: 0,
   shake: 0,
   targetProp: null,
   hoverMapProp: null,
@@ -170,7 +169,7 @@ function registerHitJuice(prop, pos, isDestroy, isChain, isCrit) {
     if (isChain) subParts.push(t.chain);
     if (isCrit) subParts.push(t.crit);
     if (state.combo >= 3) subParts.push(`×${state.combo}`);
-    hud.addFloatingText(`+$${prop.value * mult}`, subParts.join(' · '), isCrit || state.furyActive ? '#d2ff47' : '#f33919');
+    hud.addReward(prop.value * mult, subParts.join(' · '), isCrit || state.furyActive ? '#d2ff47' : '#f33919');
     if (isCrit || prop.value >= 450) {
       hud.triggerFlash(state.furyActive ? '#d2ff47' : '#f33919', 0.2);
     }
@@ -217,7 +216,6 @@ const destruction = createDestructionEngine(scene, debris, {
     env.spawnImpactLight(pos, '#ff731d', 24, 0.28);
     hud.triggerFlash('#ff731d', 0.42);
     if (!state.reducedMotion) state.shake = Math.max(state.shake, 0.34);
-    state.hitstop = Math.max(state.hitstop, 0.055);
   },
   onPickup() {
     showToast(state.isTouch ? COPY[state.lang].pickupToastTouch : (state.lang === 'en' ? 'Holding object — Right-click to throw!' : 'Objeto en mano — Clic der. para lanzar'));
@@ -228,7 +226,7 @@ const destruction = createDestructionEngine(scene, debris, {
 });
 
 function syncQualityToDebris() {
-  const scale = state.graphics === 'low' ? 0.5 : state.graphics === 'high' ? 1.25 : 0.9;
+  const scale = state.graphics === 'low' ? 0.5 : state.graphics === 'high' ? 1.25 : 0.9 * env.getRenderScale();
   destruction.setQualityScale(scale);
 }
 syncQualityToDebris();
@@ -251,11 +249,12 @@ function warmRoom(presetId, seed) {
   // Initialize materials and upload textures while people are sharing their
   // code. A one-pixel scissor avoids drawing a full frame behind the lobby.
   const waiting = preparedRoom;
-  renderer.compileAsync(scene, camera).then(() => {
+  const ready = state.graphics === 'high' ? renderer.compileAsync(scene, camera) : Promise.resolve();
+  ready.then(() => {
     if (preparedRoom !== waiting || !multiplayer.active || state.screen !== 'landing') return;
     renderer.setScissor(0, 0, 1, 1);
     renderer.setScissorTest(true);
-    try { renderer.render(scene, camera); }
+    try { env.render(destruction.props); }
     finally { renderer.setScissorTest(false); }
   }).catch((error) => console.warn('Room preloading skipped', error));
 }
@@ -289,7 +288,6 @@ function loadRoom(presetId, seedText) {
   state.furyTimeLeft = 0;
   state.elapsedRun = 0;
   state.timeRemaining = 60;
-  state.hitstop = 0;
   state.shake = 0;
   weapons.reset();
   sound.setCombo(0);
@@ -446,7 +444,11 @@ function applyCopy() {
   $('tog-music').classList.toggle('on', state.music);
   $('tog-night').classList.toggle('on', state.night);
   $('tog-motion').classList.toggle('on', state.reducedMotion);
-  $('sel-graphics').value = state.graphics;
+  const quality = $('sel-graphics');
+  quality.options[0].textContent = t.gfxAuto;
+  quality.options[1].textContent = t.gfxHigh;
+  quality.options[2].textContent = t.gfxLow;
+  quality.value = state.graphics;
   $('sel-lang').value = state.lang;
   document.documentElement.lang = state.lang;
   multiplayer.translate();
@@ -634,6 +636,35 @@ function getBaseFov() {
   return aspect < 1 ? Math.min(88, 68 + (1 - aspect) * 34) : 68;
 }
 
+function positionCamera(sx, sy) {
+  if (state.cameraMode === 0) {
+    camera.position.set(state.playerPos.x + sx, state.playerPos.y + sy, state.playerPos.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = state.yaw;
+    camera.rotation.x = state.pitch;
+    camera.rotation.z = 0;
+  } else {
+    const dist = state.cameraMode === 1 ? 3.2 : 5.4;
+    const height = state.cameraMode === 1 ? 2.25 : 3.2;
+    const cx = state.playerPos.x + Math.sin(state.yaw) * dist + sx;
+    const cz = state.playerPos.z + Math.cos(state.yaw) * dist;
+    camera.position.set(
+      Math.max(-ROOM_W / 2 + 0.5, Math.min(ROOM_W / 2 - 0.5, cx)),
+      Math.min(4.7, height + sy),
+      Math.max(-ROOM_D / 2 + 0.5, Math.min(ROOM_D / 2 - 0.5, cz))
+    );
+    camera.lookAt(state.playerPos.x - Math.sin(state.yaw) * 2.0, 1.25 + state.pitch * 1.2, state.playerPos.z - Math.cos(state.yaw) * 2.0);
+  }
+}
+
+// An input can arrive between two animation frames. Sample the newest mouse
+// or touch rotation for the strike, independently of cosmetic camera shake.
+function actionRay() {
+  positionCamera(0, 0);
+  camera.updateMatrixWorld();
+  return getAimRay();
+}
+
 function getAimRay() {
   if (state.pointerLocked || state.cameraMode !== 0 || state.isTouch) {
     ndc.set(0, 0);
@@ -652,7 +683,7 @@ function startCharge() {
 }
 
 function pickupOrThrow() {
-  const ray = getAimRay();
+  const ray = actionRay();
   if (multiplayer.active) {
     if (!multiplayer.ready()) return;
     multiplayer.attack(ray, 0, true);
@@ -668,7 +699,7 @@ function performReleaseAttack() {
   if (!res) return;
   sound.unlock();
   const { spec, chargedRatio, isChargedCrit } = res;
-  const ray = getAimRay();
+  const ray = actionRay();
   camDir.copy(ray.direction).normalize();
 
   if (multiplayer.active) {
@@ -688,7 +719,7 @@ function performReleaseAttack() {
 
   sound.playSwing(isChargedCrit || spec.id === 'sledge');
 
-  const { hit, killed } = destruction.strike(ray, state.playerPos, spec, chargedRatio, state.furyActive);
+  const { hit } = destruction.strike(ray, state.playerPos, spec, chargedRatio, state.furyActive);
 
   // Comedic office character dodge if swinging close to a coworker
   if (state.roomId === 'real_office') {
@@ -697,7 +728,6 @@ function performReleaseAttack() {
 
   if (hit) {
     if (!state.reducedMotion) state.shake = Math.max(state.shake, spec.shake * (isChargedCrit ? 1.6 : 1));
-    state.hitstop = Math.max(state.hitstop, killed ? spec.hitstop : spec.hitstop * 0.45);
   }
 }
 
@@ -1115,7 +1145,7 @@ $('photo-zoom-in').addEventListener('click', () => { orbit.radius = Math.max(1.5
 $('photo-zoom-out').addEventListener('click', () => { orbit.radius = Math.min(14, orbit.radius + 0.8); });
 $('photo-reset').addEventListener('click', () => applyPhotoPreset('action'));
 $('photo-save-btn').addEventListener('click', () => {
-  renderer.render(scene, camera);
+  env.render(destruction.props);
   const dataUrl = canvas3d.toDataURL('image/png');
   const a = document.createElement('a');
   a.href = dataUrl;
@@ -1292,6 +1322,7 @@ $('tog-touch').addEventListener('click', () => {
 $('sel-graphics').addEventListener('change', (e) => {
   state.graphics = e.target.value;
   env.applyGraphicsQuality(state.graphics);
+  prevScreen = null;
   syncQualityToDebris();
   saveSettings();
 });
@@ -1339,7 +1370,8 @@ multiplayer.init();
 // Main RAF loop
 let lastTime = performance.now();
 let elapsed = 0;
-let slowFrameAccum = 0;
+const showFps = new URLSearchParams(location.search).get('fps') === '1';
+let fps = 0, frames = 0, interval = 0;
 let lastFuryPct = -1;
 let lastFuryState = '';
 let lastHolding = false;
@@ -1349,11 +1381,26 @@ const tmpRight = new THREE.Vector3();
 const tmpMove = new THREE.Vector3();
 const holdAnchor = new THREE.Vector3();
 
+function stepWorld(dt, anchor) {
+  // Split a dropped frame into bounded physics steps. Controls and weapon
+  // animations still advance by the whole elapsed interval.
+  const steps = dt > 0.05 ? 2 : 1;
+  const step = dt / steps;
+  for (let i = 1; i <= steps; i++) {
+    const time = elapsed - (steps - i) * step;
+    destruction.update(step, time, anchor, multiplayer.self);
+    debris.update(step, time);
+  }
+}
+
 function loop(now) {
   requestAnimationFrame(loop);
-  const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+  // Keep controls responsive across dropped frames without giving physics
+  // an unsafe step, or teleporting after the tab wakes up.
+  const frameTime = Math.max(0.001, (now - lastTime) / 1000);
+  const dt = Math.min(0.10, frameTime);
   lastTime = now;
-  elapsed += rawDt;
+  elapsed += dt;
 
   // The landing page and lobby are opaque. Keep the GPU idle until a match starts.
   if (state.screen === 'landing') return;
@@ -1362,37 +1409,24 @@ function loop(now) {
   // Pause 3D rendering while behind static modals (paused / invoice) to save GPU
   if (state.screen === 'paused' || state.screen === 'invoice') {
     if (prevScreen !== state.screen) {
-      hud.render(rawDt, { screen: state.screen });
-      renderer.render(scene, camera);
+      hud.render(dt, { screen: state.screen });
+      env.render(destruction.props);
       prevScreen = state.screen;
     }
     return;
   }
   prevScreen = state.screen;
 
-  // Adaptive auto-quality: if playing sustains <40 FPS for 0.85s, step down DPR/shadows promptly
-  if (state.screen === 'playing' && state.graphics === 'auto') {
-    if (rawDt > 0.025) {
-      slowFrameAccum += rawDt;
-      if (slowFrameAccum > 0.85) {
-        slowFrameAccum = 0;
-        if (env.stepDownAutoQuality()) {
-          destruction.setQualityScale(0.55);
-        }
-      }
-    } else {
-      slowFrameAccum = Math.max(0, slowFrameAccum - rawDt * 0.5);
-    }
-  }
-
   if (state.screen === 'playing') {
-    if (state.hitstop > 0) {
-      state.hitstop = Math.max(0, state.hitstop - rawDt);
-      renderer.render(scene, camera);
-      return;
+    if (env.adaptQuality(frameTime)) syncQualityToDebris();
+    if (showFps) {
+      frames++;
+      interval += frameTime;
+      if (interval >= 1) {
+        fps = Math.round(frames / interval);
+        frames = interval = 0;
+      }
     }
-
-    const dt = rawDt;
     if (!multiplayer.active) state.elapsedRun += dt;
 
     if (!multiplayer.active && state.mode === 'timed60') {
@@ -1473,24 +1507,7 @@ function loop(now) {
     const sy = (Math.random() - 0.5) * shakeAmt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 1.4);
 
-    if (state.cameraMode === 0) {
-      camera.position.set(state.playerPos.x + sx, state.playerPos.y + sy, state.playerPos.z);
-      camera.rotation.order = 'YXZ';
-      camera.rotation.y = state.yaw;
-      camera.rotation.x = state.pitch;
-      camera.rotation.z = 0;
-    } else {
-      const dist = state.cameraMode === 1 ? 3.2 : 5.4;
-      const height = state.cameraMode === 1 ? 2.25 : 3.2;
-      const cx = state.playerPos.x + Math.sin(state.yaw) * dist + sx;
-      const cz = state.playerPos.z + Math.cos(state.yaw) * dist;
-      camera.position.set(
-        Math.max(-ROOM_W / 2 + 0.5, Math.min(ROOM_W / 2 - 0.5, cx)),
-        Math.min(4.7, height + sy),
-        Math.max(-ROOM_D / 2 + 0.5, Math.min(ROOM_D / 2 - 0.5, cz))
-      );
-      camera.lookAt(state.playerPos.x - Math.sin(state.yaw) * 2.0, 1.25 + state.pitch * 1.2, state.playerPos.z - Math.cos(state.yaw) * 2.0);
-    }
+    positionCamera(sx, sy);
 
     // Dynamic portrait-adaptive FOV kick on charge / Fury
     const baseFov = getBaseFov();
@@ -1522,8 +1539,7 @@ function loop(now) {
     });
 
     if (multiplayer.down) weapons.viewRig.visible = weapons.playerRig.visible = false;
-    destruction.update(dt, elapsed, holdAnchor, multiplayer.self);
-    debris.update(dt, elapsed);
+    stepWorld(dt, holdAnchor);
     characters.update(dt, elapsed);
     env.updateAtmosphere(dt, elapsed);
 
@@ -1567,6 +1583,7 @@ function loop(now) {
       totalCount: st.totalCount,
       percent: st.percent,
       shardsCount: debris.getTotalCount(),
+      fps,
       combo: state.combo,
       fury: state.fury,
       furyActive: state.furyActive,
@@ -1581,8 +1598,7 @@ function loop(now) {
     });
   } else if (state.screen === 'photo' || state.screen === 'map') {
     if (multiplayer.active) {
-      destruction.update(rawDt, elapsed, null, multiplayer.self);
-      debris.update(rawDt, elapsed);
+      stepWorld(dt, null);
     }
     // Show the operator rig in photo mode and on the map.
     weapons.playerRig.visible = !multiplayer.down;
@@ -1607,11 +1623,11 @@ function loop(now) {
     }
     const maxCeil = state.roomId === 'real_office' ? 3.45 : 4.85;
     env.setCeilingVisible(state.screen !== 'map' && camera.position.y < maxCeil);
-    env.updateAtmosphere(rawDt, elapsed);
-    hud.render(rawDt, { screen: state.screen });
+    env.updateAtmosphere(dt, elapsed);
+    hud.render(dt, { screen: state.screen });
   }
-  if (multiplayer.active) multiplayer.update(rawDt, now);
-  renderer.render(scene, camera);
+  if (multiplayer.active) multiplayer.update(dt, now);
+  env.render(destruction.props);
 }
 
 requestAnimationFrame(loop);

@@ -121,11 +121,26 @@ export function createRoomUi(state, handlers) {
     $('room-error').hidden = false;
   }
 
-  function renderRoster(list, players, inLobby = false) {
+  function renderRoster(list, players, inLobby = false, scoresOnly = false) {
     const live = list.id === 'live-scores';
+    const scoreText = p => room.combat
+      ? p.kos + ' KO' + (live ? '' : ' · ' + money(p.score))
+      : money(p.score);
+    // Most hits only change health. Keep existing portraits, names and
+    // badges in the DOM unless players actually move in the standings.
+    if (scoresOnly && players.length === list.children.length &&
+        players.every((p, i) => list.children[i].dataset.player === String(p.id))) {
+      players.forEach((p, i) => {
+        const label = list.children[i].lastElementChild;
+        const next = scoreText(p);
+        if (label.textContent !== next) label.textContent = next;
+      });
+      return;
+    }
     const t = copy();
     const nodes = players.map((p) => {
       const row = document.createElement(live ? 'span' : 'li');
+      row.dataset.player = p.id;
       row.style.setProperty('--player', COLORS[p.slot]);
       if (live) row.className = 'live-row';
       else {
@@ -142,9 +157,7 @@ export function createRoomUi(state, handlers) {
       }
       if (!inLobby) {
         const score = document.createElement('strong');
-        score.textContent = room.combat
-          ? p.kos + ' KO' + (live ? '' : ' · ' + money(p.score))
-          : money(p.score);
+        score.textContent = scoreText(p);
         row.append(score);
       }
       return row;
@@ -208,6 +221,11 @@ export function createRoomUi(state, handlers) {
     $('room-hud').title = t.ready;
     $('pause-room-code').textContent = room.code;
     $('pause-room-code').title = t.copy;
+    updateScores(false);
+  }
+
+  function updateScores(scoresOnly = true) {
+    const t = copy();
     const ranked = rankPlayers(room);
     if (room.combat) {
       const p = room.players.find((player) => player.id === self);
@@ -225,8 +243,8 @@ export function createRoomUi(state, handlers) {
         $('duel-winner').textContent = tied ? t.tie : t.winner + ' · ' + first.name + ' · ' + first.kos + ' KO';
       }
     }
-    renderRoster($('live-scores'), ranked);
-    renderRoster($('pause-players'), ranked);
+    renderRoster($('live-scores'), ranked, false, scoresOnly);
+    renderRoster($('pause-players'), ranked, false, scoresOnly);
     if (room.phase === 'ended') renderRoster($('final-players'), ranked);
   }
 
@@ -294,5 +312,5 @@ export function createRoomUi(state, handlers) {
     };
   }
 
-  return { entry, status, latency, error, render, translate };
+  return { entry, status, latency, error, render, updateScores, translate };
 }

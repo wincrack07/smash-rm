@@ -71,7 +71,7 @@ En **Duelo** todos empiezan con 100 de vida. Usa las armas, los objetos que lanc
 
 ## ✦ Qué hace
 
-SMASH.RM es un smashroom 3D autocontenido pensado para respuesta ágil, 60 FPS constantes y máximo cuidado visual.
+SMASH.RM es una sala de destrucción 3D que funciona en el navegador y adapta la resolución al rendimiento del dispositivo.
 
 |   |   |
 |---|---|
@@ -79,7 +79,7 @@ SMASH.RM es un smashroom 3D autocontenido pensado para respuesta ágil, 60 FPS c
 | **37 tipos de objetos 3D** | Modelos multi-parte (no cajas simples): monitores ultrawide y CRT con grietas reales al recibir impacto, torres PC RGB, impresoras que disparan hojas, teclados que sueltan teclas, botellas y jarrones `LatheGeometry`, mamparas de vidrio, arcades, guitarras, dispensador de agua, lámparas colgantes y cilindros CO₂ explosivos. |
 | **Física en cadena** | Rompe una mesa o estante para derribar todo lo que está encima; golpea los cilindros rojos CO₂ para activar su siseo y desatar una onda expansiva radial. |
 | **Pools de escombros instanciados** | `InstancedMesh` persistentes para vidrio, astillas de madera, cerámica, restos electrónicos, hojas planeando, chispas aditivas, polvo y marcas de impacto/agua en el piso. |
-| **Día y Noche Neón (`N`)** | Cambio inmediato entre tragaluces de día y tiras LED cyan nocturnas con reflejos `PMREMGenerator` y rascacielos iluminados afuera. |
+| **Día y Noche Neón (`N`)** | Cambio inmediato entre tragaluces de día y tiras LED cyan nocturnas con rascacielos iluminados y reflejos `PMREMGenerator` en calidad alta. |
 | **Modo Foto (`F`)** | Congela la explosión, orbita alrededor del operador de casco rojo, salta entre *Acción / Frontal / Detalle / Panorámica* y guarda una captura PNG desde WebGL. |
 | **Mapa del Cuarto (`M`)** | Quita el techo para inspeccionar desde arriba el estado, material y valor de cada objeto restante al pasar el cursor. |
 | **Audio procedural Web Audio** | Sin MP3 externos — foley sintetizado por material (vidrio, cerámica, electrónica, metal, madera, siseo CO₂, explosión) más pulso rítmico reactivo al combo. |
@@ -98,7 +98,7 @@ flowchart TB
   end
   subgraph caos [" "]
     direction LR
-    D([4 · Impacto Físico<br/>grietas · colapso · CO₂]) --> E([5 · Escombros Instanciados<br/>vidrio · papel · chispas · marcas]) --> F([6 · Juice y Puntaje<br/>foley Web Audio · hitstop · Furia ×2])
+    D([4 · Impacto Físico<br/>grietas · colapso · CO₂]) --> E([5 · Escombros Instanciados<br/>vidrio · papel · chispas · marcas]) --> F([6 · Juice y Puntaje<br/>foley Web Audio · destellos · Furia ×2])
     E -. F / M .-> G([Modo Foto · Mapa<br/>congelar · orbitar · PNG])
   end
   inicio --> caos
@@ -132,7 +132,7 @@ flowchart TB
 | Tecla | Arma | Especialidad |
 |---|---|---|
 | `1` | **Bate** | Arco horizontal rápido con gran empuje (`||| SMASH.RM |||`). |
-| `2` | **Mazo** | Cabeza octogonal forjada con onda expansiva de `2.1m` y mayor hitstop. |
+| `2` | **Mazo** | Cabeza octogonal forjada con onda expansiva de `2.1m` y vibración de cámara. |
 | `3` | **Palanca** | Golpes rapidísimos con bono crítico `1.8×` contra vidrio y electrónica. |
 | `4` | **Bola de Acero** | Lanzador a distancia con vista previa de arco parabólico al cargar. |
 
@@ -192,6 +192,12 @@ npm ci
 npm run build   # genera dist/index.html y valida 0 URLs externas
 ```
 
+### Rendimiento en computadora
+
+En **Ajustes → Gráficos**, el modo **Auto** ajusta la resolución 3D al tiempo entre fotogramas. Recupera nitidez cuando la partida se estabiliza y mantiene la mira y el marcador a resolución independiente. **Baja** limita los píxeles y las partículas. **Alta** activa sombras dinámicas y reflejos.
+
+Abre [smashroom.dev/?fps=1](https://smashroom.dev/?fps=1) para ver los FPS junto al contador de objetos. En multijugador, el indicador en milisegundos mide la latencia con la sala.
+
 ### Servidor local y pruebas
 
 Usa Node.js 22. Después de compilar, ejecuta `npm run dev` y abre la URL local en dos pestañas. Vuelve a compilar después de editar el cliente. Cada código corresponde a un Durable Object de Cloudflare que resuelve la física, los golpes, el reloj y el marcador. La sala se borra tras 90 segundos vacía.
@@ -203,6 +209,8 @@ npm run test:rooms -- http://127.0.0.1:8787
 npx playwright install --with-deps chromium
 npm run test:browser -- http://127.0.0.1:8787
 ```
+
+Después de compilar e instalar Chromium, `npm run benchmark` mide una partida local en la oficina con un golpe de mazo, movimiento y giros. También acepta otro archivo y nivel de calidad, por ejemplo `npm run benchmark -- dist/index.html low`. La prueba usa SwiftShader por defecto. La variable `SMASH_NATIVE_GL=1` permite que Chromium elija el dispositivo gráfico. Compara versiones en el mismo entorno.
 
 Tras modificar los modelos, `npm run render:operators` actualiza los retratos antes de compilar. El flujo de GitHub Actions ejecuta las pruebas de reglas, compila y publica la rama `main` mediante el CLI de Cloudflare.
 

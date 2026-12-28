@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createBatTexture } from '../engine/textures.js';
+import { mergeGroupMeshes } from '../utils/meshOptimize.js';
 
 import { equipOperator } from '../characters/operators.js';
 import { WEAPON_SPECS } from './specs.js';
@@ -64,6 +65,7 @@ function buildWeaponMesh(id, batTex) {
     ring2.rotation.x = Math.PI / 2;
     g.add(ball, ring, ring2);
   }
+  mergeGroupMeshes(g);
   return g;
 }
 

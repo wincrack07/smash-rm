@@ -79,7 +79,7 @@ SMASH.RM is a self-contained browser smashroom built for crisp game feel, high f
 | **37 types of 3D props** | Composite meshes (never plain boxes): dual ultrawide & CRT monitors that swap to cracked screens on impact, RGB PC towers, printers that burst fluttering pages, mechanical keyboards that scatter keycaps, `LatheGeometry` bottles & vases, glass walls, arcades, guitars, water coolers, hanging lamps, and explosive CO₂ canisters. |
 | **Chain-reaction physics** | Shatter a glass table or shelf to drop everything resting on it; smash red CO₂ canisters to trigger a hissing fuse and a radial blast wave that wipes the cluster. |
 | **Instanced debris pools** | Persistent `InstancedMesh` pools for glass shards, wood splinters, ceramic chunks, tech bits, aerodynamic fluttering paper, additive sparks, dust puffs, and floor scorch/water decals. |
-| **Day & Neon Night (`N`)** | Instant swap between daylight skylight shafts and dusk neon cyan rails with procedural `PMREMGenerator` floor reflections and glowing city towers outside. |
+| **Day & Neon Night (`N`)** | Instant swap between daylight skylight shafts and dusk neon cyan rails with glowing city towers and procedural `PMREMGenerator` reflections on High. |
 | **Photo Mode (`F`)** | Freeze the scene mid-explosion, orbit freely around the red-helmeted operator, jump across *Action / Front / Detail / Wide* presets, and save a PNG straight from WebGL. |
 | **Room Map (`M`)** | Strips the ceiling for a top-down tactical view showing every remaining intact prop, material, value, and damage state on hover. |
 | **Procedural Web Audio** | Zero external MP3s — synthesized material foley for glass cascades, ceramic snaps, electrical zaps, metallic clangs, CO₂ hiss, explosions, and a combo-reactive industrial pulse. |
@@ -98,7 +98,7 @@ flowchart TB
   end
   subgraph chaos [" "]
     direction LR
-    D([4 · Physics Impact<br/>cracks · support collapse · CO₂ blast]) --> E([5 · Instanced Shards<br/>glass · paper · sparks · decals]) --> F([6 · Juice & Score<br/>Web Audio foley · hitstop · Fury ×2])
+    D([4 · Physics Impact<br/>cracks · support collapse · CO₂ blast]) --> E([5 · Instanced Shards<br/>glass · paper · sparks · decals]) --> F([6 · Juice & Score<br/>Web Audio foley · flashes · Fury ×2])
     E -. F / M .-> G([Photo Mode · Room Map<br/>freeze · orbit · PNG])
   end
   setup --> chaos
@@ -132,7 +132,7 @@ flowchart TB
 | Key | Weapon | Specialty |
 |---|---|---|
 | `1` | **Bat** | Wide horizontal arc with crisp knockback (`||| SMASH.RM |||`). |
-| `2` | **Sledgehammer** | Heavy forged head with a `2.1m` radial shockwave and max hitstop. |
+| `2` | **Sledgehammer** | Heavy forged head with a `2.1m` radial shockwave and a camera kick. |
 | `3` | **Crowbar** | Fast strikes with `1.8×` critical bonus against glass and electronics. |
 | `4` | **Steel Ball** | Ranged launcher with a dotted parabolic arc preview while charging. |
 
@@ -192,6 +192,12 @@ npm ci
 npm run build   # outputs dist/index.html and verifies 0 external URLs
 ```
 
+### Desktop performance
+
+Under **Settings → Graphics**, **Auto** adjusts 3D resolution to frame times. It restores detail after sustained smooth play and keeps the reticle and scoreboard at an independent resolution. **Low** limits pixels and particles. **High** enables dynamic shadows and reflections.
+
+Open [smashroom.dev/?fps=1](https://smashroom.dev/?fps=1) to show FPS next to the object counter. The multiplayer indicator in milliseconds measures round-trip latency to the room.
+
 ### Local server and tests
 
 Use Node.js 22. After building, run `npm run dev` and open the local URL in two tabs. Rebuild after editing the client. A Cloudflare Durable Object for each code handles physics, damage, timing and scoring. Empty rooms expire after 90 seconds.
@@ -203,6 +209,8 @@ npm run test:rooms -- http://127.0.0.1:8787
 npx playwright install --with-deps chromium
 npm run test:browser -- http://127.0.0.1:8787
 ```
+
+After building and installing Chromium, `npm run benchmark` measures an offline office run with a hammer strike, walking, and turns. It also accepts another build and graphics preset, for example `npm run benchmark -- dist/index.html low`. The default renderer is SwiftShader. Set `SMASH_NATIVE_GL=1` to let Chromium choose the graphics device. Compare builds in the same environment.
 
 After editing the models, run `npm run render:operators` to refresh the portraits before building. GitHub Actions runs the game rules tests, builds and deploys `main` using the Cloudflare CLI.
 

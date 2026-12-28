@@ -45,6 +45,8 @@ function getSharedAssets(seedText) {
       envMapIntensity: 1.2,
       side: THREE.DoubleSide,
     }),
+    bottleLabels: ['#f6f3e8', '#092922'].map(color =>
+      new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide })),
     glassGreenMat: new THREE.MeshStandardMaterial({
       color: '#16855c',
       transparent: true,
@@ -339,7 +341,7 @@ export function attachPropMesh(prop) {
       const lathe = new THREE.Mesh(new THREE.LatheGeometry(pts, 14), bottleMats[variant % bottleMats.length]);
       const label = new THREE.Mesh(
         new THREE.CylinderGeometry(0.0515, 0.0515, 0.08, 12, 1, true),
-        new THREE.MeshStandardMaterial({ color: variant % 2 === 0 ? '#f6f3e8' : '#092922', roughness: 0.85, side: THREE.DoubleSide })
+        assets.bottleLabels[variant % 2]
       );
       label.position.y = 0.09;
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.024, 10), variant % 2 === 0 ? assets.redMat : assets.limeMat);

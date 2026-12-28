@@ -45,11 +45,16 @@ export function createSoundEngine() {
     src.stop(now + 0.3);
   }
 
+  const lastImpact = new Map();
   function playImpact(material, isDestroy = false, isCrit = false) {
     if (!soundEnabled) return;
     const c = ensureContext();
     if (!c || !noiseBuf) return;
     const now = c.currentTime;
+    // Avoid stacking dozens of identical voices for one chain of breakage.
+    const key = material + (isDestroy ? '-break' : '-hit');
+    if (now - (lastImpact.get(key) ?? -1) < 0.045) return;
+    lastImpact.set(key, now);
     const gainScale = isDestroy ? 1.0 : 0.55;
 
     // Low punch thud

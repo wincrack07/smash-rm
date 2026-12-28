@@ -291,7 +291,7 @@ function buildCharacterMesh(def, textures) {
   // Shoulders + articulated arms
   const armPivots = [];
   for (const side of [-1, 1]) {
-    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 10), shirtMat);
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 6), shirtMat);
     sh.position.set(side * 0.21, torsoY + 0.19, 0);
     bodyPivot.add(sh);
 
@@ -302,7 +302,7 @@ function buildCharacterMesh(def, textures) {
     const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.26, 10), def.shirtType === 'striped' || def.shirtType === 'coral' ? skinMat : shirtMat);
     fore.position.set(0, -0.28, -0.11);
     fore.rotation.x = Math.PI * 0.42;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), skinMat);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.038, 7, 5), skinMat);
     hand.position.set(0, -0.31, -0.24);
     piv.add(upper, fore, hand);
 
@@ -340,7 +340,7 @@ function buildCharacterMesh(def, textures) {
   headPivot.position.set(0, torsoY + 0.46, 0);
   bodyPivot.add(headPivot);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.128, 16, 16), skinMat);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.128, 12, 10), skinMat);
   head.scale.set(0.92, 1.08, 0.96);
   headPivot.add(head);
 
@@ -350,14 +350,14 @@ function buildCharacterMesh(def, textures) {
   nose.position.set(0, -0.005, -0.125);
   headPivot.add(nose);
   for (const sx of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), skinMat);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 4), skinMat);
     ear.position.set(sx * 0.118, 0, 0.01);
     headPivot.add(ear);
   }
 
   // Eyes
   for (const sx of [-0.042, 0.042]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 8), eyeMat);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 4), eyeMat);
     eye.position.set(sx, 0.018, -0.112);
     headPivot.add(eye);
   }
@@ -366,7 +366,7 @@ function buildCharacterMesh(def, textures) {
   if (def.glasses) {
     const gMat = new THREE.MeshBasicMaterial({ color: '#14171a' });
     for (const sx of [-0.042, 0.042]) {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.004, 6, 14), gMat);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.004, 4, 12), gMat);
       rim.position.set(sx, 0.02, -0.124);
       headPivot.add(rim);
     }
@@ -377,7 +377,7 @@ function buildCharacterMesh(def, textures) {
 
   // Detailed hairstyles matching IMG_8865.MOV
   const cap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.136, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    new THREE.SphereGeometry(0.136, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.62),
     hairMat
   );
   cap.position.set(0, 0.022, 0.012);
@@ -401,7 +401,7 @@ function buildCharacterMesh(def, textures) {
       [0, -0.04, 0.13], [-0.07, -0.12, 0.11], [0.07, -0.12, 0.11],
       [0, -0.18, 0.09],
     ];
-    const curlGeo = new THREE.SphereGeometry(0.068, 10, 10);
+    const curlGeo = new THREE.SphereGeometry(0.068, 8, 5);
     for (const [cx, cy, cz] of curlCoords) {
       const puff = new THREE.Mesh(curlGeo, hairMat);
       puff.position.set(cx, cy, cz);
@@ -489,7 +489,8 @@ export function createOfficeCharacters(scene) {
     const pool = lang === 'en' ? QUOTES_EN : QUOTES_ES;
     for (const a of actors) {
       const dist = a.root.position.distanceTo(worldPos);
-      if (dist <= radius) {
+      // One bubble per actor for a chain reaction, even if many props break.
+      if (dist <= radius && (forcedQuote || a.bubbleTimer < 2.15)) {
         a.panicTimer = 2.4;
         a.bubbleTimer = 2.6;
         const txt = forcedQuote || pool[Math.floor(Math.random() * pool.length)];

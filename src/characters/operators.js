@@ -23,7 +23,9 @@ function buildKit({ id, color }) {
     root.add(m);
     return m;
   }
-  const box = (w, h, d, r, ...args) => add(new RoundedBoxGeometry(w, h, d, 2, r), ...args);
+  const box = (w, h, d, r, ...args) => add(r <= 0.009
+    ? new THREE.BoxGeometry(w, h, d)
+    : new RoundedBoxGeometry(w, h, d, 1, r), ...args);
   const disc = (r, depth, ...args) => add(new THREE.CylinderGeometry(r, r, depth, 16), ...args);
   const fin = (r, height, ...args) => add(new THREE.ConeGeometry(r, height, 4), ...args);
   const half = Math.PI / 2;

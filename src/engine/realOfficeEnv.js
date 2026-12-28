@@ -280,6 +280,7 @@ export function createRealOfficeArchitecture(scene) {
     skyMat
   );
   cyclorama.position.set(1.0, 3.4, -0.5);
+  cyclorama.renderOrder = 1; // Shade the skyline only through visible windows.
   group.add(cyclorama);
 
   // === CENTRAL WHITE STRUCTURAL COLUMN (holds Grafana TV in Frames 2, 4, 5, 6) ===

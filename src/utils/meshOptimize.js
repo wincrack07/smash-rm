@@ -1,8 +1,20 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-function normalizeGeometry(sourceGeo, relMatrix) {
-  const geo = sourceGeo.index ? sourceGeo.toNonIndexed() : sourceGeo.clone();
+// Bake the tint of solid pieces into their vertices so e.g. a head, ears
+// and hair can move together in one draw. Keep metal highlights separate.
+const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.69, metalness: 0.08 });
+const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.29, metalness: 0.78 });
+
+function batchMaterial(mat) {
+  if (!mat.isMeshStandardMaterial || mat.map || mat.emissiveMap || mat.emissive.getHex() ||
+      mat.transparent || mat.vertexColors || mat.side !== THREE.FrontSide || mat.wireframe ||
+      mat.normalMap || mat.roughnessMap || mat.metalnessMap || mat.alphaMap || mat.aoMap) return mat;
+  return mat.metalness >= 0.5 ? metal : matte;
+}
+
+function normalizeGeometry(sourceGeo, relMatrix, tint) {
+  const geo = sourceGeo.clone();
   geo.applyMatrix4(relMatrix);
 
   const pos = geo.getAttribute('position');
@@ -11,11 +23,17 @@ function normalizeGeometry(sourceGeo, relMatrix) {
     return null;
   }
 
-  // Keep only position, normal, uv so mergeGeometries never fails on mismatched attributes
+  // Retain indexed geometry to avoid shading the same vertex for each triangle.
+  if (!geo.index) geo.setIndex(Array.from({ length: pos.count }, (_, i) => i));
   for (const name of Object.keys(geo.attributes)) {
-    if (name !== 'position' && name !== 'normal' && name !== 'uv') {
+    if (!['position', 'normal', 'uv', 'color'].includes(name)) {
       geo.deleteAttribute(name);
     }
+  }
+  if (tint) {
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < colors.length; i += 3) tint.toArray(colors, i);
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   }
 
   if (!geo.getAttribute('normal')) {
@@ -29,7 +47,7 @@ function normalizeGeometry(sourceGeo, relMatrix) {
 }
 
 /**
- * Merges static sibling/descendant meshes sharing the same material instance into
+ * Merges static sibling/descendant meshes with compatible materials into
  * single draw calls while preserving relative transforms and shadow flags.
  */
 export function mergeGroupMeshes(root, { recursive = true, skip = null, castShadow = false, receiveShadow = false } = {}) {
@@ -42,10 +60,11 @@ export function mergeGroupMeshes(root, { recursive = true, skip = null, castShad
       if (child.isMesh) {
         if (!child.visible || child.userData?.noMerge || Array.isArray(child.material) || !child.material) continue;
         if (skip && skip(child)) continue;
-        let list = buckets.get(child.material);
+        const material = batchMaterial(child.material);
+        let list = buckets.get(material);
         if (!list) {
           list = [];
-          buckets.set(child.material, list);
+          buckets.set(material, list);
         }
         list.push(child);
       } else if (recursive && child.isGroup && !child.userData?.noMerge) {
@@ -66,7 +85,7 @@ export function mergeGroupMeshes(root, { recursive = true, skip = null, castShad
 
     for (const m of meshes) {
       relMatrix.multiplyMatrices(invRoot, m.matrixWorld);
-      const norm = normalizeGeometry(m.geometry, relMatrix);
+      const norm = normalizeGeometry(m.geometry, relMatrix, m.material !== mat && m.material.color);
       if (!norm) continue;
       geos.push(norm);
       mergedSources.push(m);

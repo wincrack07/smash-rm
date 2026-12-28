@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { attachPropMesh } from '../props/propFactory.js';
+import { createPropInstances } from '../props/propInstances.js';
 import { createSimulation } from './simulation.js';
 
 // In solo mode the simulation drives the visuals directly. Online we interpolate
@@ -126,6 +127,14 @@ export function createDestructionEngine(scene, debris, callbacks) {
         p.rotation.x += (row[5] - p.rotation.x) * blend;
         p.rotation.y += (row[6] - p.rotation.y) * blend;
         p.rotation.z += (row[7] - p.rotation.z) * blend;
+        // Finish at the room's exact pose instead of uploading ever smaller
+        // transform changes on every frame after an object stops moving.
+        if (p.position.distanceToSquared(target) < 1e-7 &&
+            Math.abs(row[5] - p.rotation.x) + Math.abs(row[6] - p.rotation.y) + Math.abs(row[7] - p.rotation.z) < 0.001) {
+          p.position.copy(target);
+          p.rotation.set(row[5], row[6], row[7]);
+          p.target = null;
+        }
       }
       if (p.hissing && Math.random() < 0.75) {
         debris.burst(sim.getPropCenter(p), 'metal', new THREE.Vector3(0, 1, 0), {
@@ -140,11 +149,14 @@ export function createDestructionEngine(scene, debris, callbacks) {
     }
   }
 
+  let disposeInstances;
   function loadProps(props) {
+    disposeInstances?.();
     syncBalls([], false);
     // Mesh geometries are per prop, textures and base materials are shared.
     for (const p of sim.props) p.mesh.traverse((child) => child.geometry?.dispose());
     sim.loadProps(props);
+    disposeInstances = createPropInstances(scene, sim.props);
   }
 
   function pickupOrThrow(ray, playerPos, dir) {
