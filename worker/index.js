@@ -147,6 +147,16 @@ export class SmashRoom extends DurableObject {
     this.scheduleAlarm();
   }
 
+  sendTo(playerId, data) {
+    const message = JSON.stringify(data);
+    for (const [ws, session] of this.sockets) {
+      if (session.id === playerId && ws.readyState === WebSocket.OPEN) {
+        ws.send(message);
+        return;
+      }
+    }
+  }
+
   broadcast(data, except) {
     const message = JSON.stringify(data);
     for (const [ws, session] of this.sockets) {
@@ -158,7 +168,8 @@ export class SmashRoom extends DurableObject {
     if (this.match.state.phase !== 'playing') return;
     const now = Date.now();
     const physicsAt = this.match.world.moving() ? Math.max(now + 34, this.match.state.startAt) : Infinity;
-    const next = Math.min(physicsAt, this.match.nextRespawn);
+    const continuousAt = this.match.needsContinuousTick() ? Math.max(now + 110, this.match.state.startAt) : Infinity;
+    const next = Math.min(physicsAt, continuousAt, this.match.nextRespawn);
     if (!Number.isFinite(next) || (this.physicsTimer && this.physicsAt <= next)) return;
     clearTimeout(this.physicsTimer);
     this.physicsAt = next;
@@ -205,6 +216,10 @@ export class SmashRoom extends DurableObject {
     this.save();
     this.scheduleAlarm();
     ws.send(JSON.stringify({ type: 'welcome', self: p.id, token: p.token, state: this.match.snapshot(now) }));
+    if (this.match.state.variant === 'infiltrator' && this.match.infiltrator) {
+      const rolePayload = this.match.rolePayloadFor(p.id);
+      if (rolePayload) this.sendTo(p.id, { type: 'role', ...rolePayload });
+    }
     this.broadcast({ type: 'roster', ...this.match.roster() }, ws);
   }
 
@@ -255,9 +270,27 @@ export class SmashRoom extends DurableObject {
       this.physicsTimer = null;
       match.frame();
       this.broadcast(match.snapshot(now));
+      if (match.state.variant === 'infiltrator' && match.infiltrator) {
+        for (const peer of this.sockets.values()) {
+          if (!peer.id) continue;
+          const rolePayload = match.rolePayloadFor(peer.id);
+          if (rolePayload) this.sendTo(peer.id, { type: 'role', ...rolePayload });
+        }
+      }
       this.save();
       this.schedulePhysics();
       this.scheduleAlarm();
+    } else if (action === 'next_day') {
+      clearTimeout(this.physicsTimer);
+      this.physicsTimer = null;
+      match.frame();
+      this.broadcast(match.snapshot(now));
+      this.save();
+      this.schedulePhysics();
+      this.scheduleAlarm();
+    } else if (action === 'infiltrator_update' || action === 'coop_update') {
+      this.step(now);
+      this.saveSoon();
     } else if (action === 'operator') {
       this.broadcast({ type: 'roster', ...match.roster() });
       this.saveSoon();

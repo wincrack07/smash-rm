@@ -1759,3 +1759,545 @@ body.knocked-out #touch-controls, body.knocked-out .weapon-dock, body.knocked-ou
   padding: 5px 10px;
   font-size: 12px;
 }
+
+/* Story strip on landing */
+.story-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  max-width: 680px;
+}
+.story-teaser {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: rgba(9, 41, 34, 0.06);
+  border: 1px solid rgba(9, 41, 34, 0.14);
+  border-radius: 10px;
+  padding: 6px 12px;
+  text-align: center;
+  max-width: 600px;
+}
+.story-btn, .shop-btn, .op-chip {
+  font-size: 12px;
+}
+.op-chip {
+  border-color: rgba(9, 41, 34, 0.28);
+}
+
+/* 4-option room variant switch */
+.rule-switch-4 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (min-width: 480px) {
+  .rule-switch-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.operator-passive-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 18px;
+}
+
+/* Fullscreen alarm strobe & Lights Out blackout vignette */
+#alarm-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+#alarm-vignette.alarm {
+  opacity: 1;
+  box-shadow: inset 0 0 90px rgba(243, 57, 25, 0.72), inset 0 0 18px rgba(243, 57, 25, 0.55);
+  animation: alarmPulse 0.9s ease-in-out infinite alternate;
+}
+#alarm-vignette.blackout {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 50%, rgba(2, 8, 12, 0.05) 12%, rgba(2, 8, 12, 0.78) 44%, rgba(2, 8, 12, 0.96) 78%);
+}
+#alarm-vignette.alarm.blackout {
+  background: radial-gradient(circle at 50% 50%, rgba(2, 8, 12, 0.05) 12%, rgba(2, 8, 12, 0.76) 44%, rgba(45, 5, 2, 0.96) 80%);
+}
+@keyframes alarmPulse {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #alarm-vignette.alarm { animation: none; opacity: 0.7; }
+}
+
+/* Non-blocking live corporate Intercom feed */
+.intercom-feed {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 24px));
+  z-index: 12;
+  pointer-events: none;
+  background: rgba(1, 32, 30, 0.92);
+  border: 1px solid rgba(210, 255, 71, 0.45);
+  border-left: 4px solid #d2ff47;
+  color: #fcfcf9;
+  border-radius: 12px;
+  padding: 9px 13px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.intercom-feed.tone-warn { border-left-color: #f59e0b; border-color: rgba(245, 158, 11, 0.55); }
+.intercom-feed.tone-alert { border-left-color: #f33919; border-color: rgba(243, 57, 25, 0.7); }
+.intercom-feed.tone-success { border-left-color: #37eaff; border-color: rgba(55, 234, 255, 0.55); }
+.intercom-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-family: 'IBM Plex Mono', monospace;
+  color: #d2ff47;
+  margin-bottom: 3px;
+}
+.intercom-feed.tone-alert .intercom-head { color: #ff8c73; }
+.intercom-head span { opacity: 0.72; color: #fcfcf9; }
+#intercom-text { font-size: 12px; line-height: 1.35; }
+
+/* Boss HUD extensions */
+.boss-title-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.boss-day-tag {
+  font-size: 10px;
+  font-family: 'IBM Plex Mono', monospace;
+  color: #d2ff47;
+  opacity: 0.9;
+}
+.boss-escape-banner {
+  margin: 6px 0;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #f33919;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+.boss-escape-banner.open {
+  background: #d2ff47;
+  color: #092922;
+}
+.boss-mischief {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 5px 0 0;
+  border-top: 1px dashed rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: #e6f7ee;
+}
+.boss-mischief li.done {
+  color: #37eaff;
+  text-decoration: line-through;
+  opacity: 0.85;
+}
+.boss-usb-status {
+  margin-top: 5px;
+  font-size: 10px;
+  font-family: 'IBM Plex Mono', monospace;
+  color: #37eaff;
+}
+.boss-radar {
+  margin: 4px 0;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(55, 234, 255, 0.12);
+  border: 1px solid rgba(55, 234, 255, 0.35);
+  color: #b7fbff;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+}
+
+/* Infiltrator HUD */
+.infiltrator-hud {
+  position: fixed;
+  top: calc(108px + env(safe-area-inset-top));
+  left: calc(14px + env(safe-area-inset-left));
+  width: min(286px, calc(100vw - 28px));
+  z-index: 6;
+  background: rgba(1, 32, 30, 0.88);
+  border: 1px solid rgba(210, 255, 71, 0.28);
+  border-radius: 14px;
+  padding: 10px 12px;
+  color: #fcfcf9;
+  font-size: 12px;
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+.inf-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.inf-role-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  background: #37eaff;
+  color: #092922;
+}
+.inf-role-badge.saboteur {
+  background: #f33919;
+  color: #fff;
+}
+.inf-vip-count {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: #ffda58;
+}
+.inf-role-sub {
+  margin: 4px 0 6px;
+  font-size: 11px;
+  opacity: 0.88;
+}
+.inf-sab-banner {
+  margin: 5px 0;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #f33919;
+  color: #fff;
+  font-weight: 800;
+  font-size: 11px;
+  text-align: center;
+}
+.inf-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+.inf-progress-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+#inf-tasks-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: #d2ff47;
+  transition: width 160ms ease;
+}
+.inf-task-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+.inf-task-list li.done { color: #d2ff47; text-decoration: line-through; opacity: 0.82; }
+.inf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.inf-action-btn {
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(210, 255, 71, 0.55);
+  background: rgba(210, 255, 71, 0.16);
+  color: #d2ff47;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.inf-action-btn.warn { border-color: #ffda58; background: rgba(255, 218, 88, 0.18); color: #ffda58; }
+.inf-action-btn.danger { border-color: #f33919; background: rgba(243, 57, 25, 0.22); color: #ffb3a6; }
+.inf-action-btn.active { background: #d2ff47; color: #092922; }
+.inf-action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Invoice story ending card */
+.inv-story-ending {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(9, 41, 34, 0.06);
+  border: 1px solid rgba(9, 41, 34, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.inv-ending-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.inv-story-ending p { font-size: 12px; line-height: 1.4; }
+.inv-story-ending small { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); }
+
+/* Story & Dossier Modal */
+.story-card { max-width: 620px; width: min(620px, calc(100vw - 24px)); }
+.story-content {
+  max-height: 55vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+.slack-chapter {
+  border: 1px solid rgba(9, 41, 34, 0.16);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fff;
+}
+.slack-chapter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.slack-channel {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  background: #092922;
+  color: #d2ff47;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.slack-msg {
+  padding: 5px 8px;
+  border-left: 3px solid rgba(9, 41, 34, 0.18);
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.slack-msg strong { font-size: 11px; margin-right: 6px; }
+.slack-msg small { font-family: 'IBM Plex Mono', monospace; opacity: 0.65; }
+.usb-card, .ending-card {
+  border: 1px solid rgba(9, 41, 34, 0.16);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fff;
+}
+.usb-card.locked, .ending-card.locked {
+  opacity: 0.58;
+  background: rgba(9, 41, 34, 0.04);
+}
+.usb-card.collected {
+  border-color: #178962;
+  background: rgba(23, 137, 98, 0.06);
+}
+.usb-card p, .ending-card p { font-size: 12px; line-height: 1.4; margin-top: 4px; }
+
+/* Black Market Shop Modal */
+.shop-card { max-width: 640px; width: min(640px, calc(100vw - 24px)); }
+.shop-wallet-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #092922;
+  color: #d2ff47;
+  margin-bottom: 10px;
+  font-family: 'IBM Plex Mono', monospace;
+}
+.shop-wallet-bar strong { font-size: 20px; }
+.shop-op-section { margin-bottom: 10px; }
+.shop-op-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+@media (min-width: 520px) {
+  .shop-op-picker { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+.shop-op-btn {
+  padding: 6px 4px;
+  border-radius: 9px;
+  border: 1px solid rgba(9, 41, 34, 0.2);
+  background: #fff;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.shop-op-btn.active {
+  background: #092922;
+  color: #d2ff47;
+  border-color: #092922;
+}
+.shop-op-bio { font-size: 12px; margin: 0; }
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 44vh;
+  overflow-y: auto;
+}
+@media (min-width: 500px) {
+  .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.shop-item {
+  border: 1px solid rgba(9, 41, 34, 0.16);
+  border-radius: 12px;
+  padding: 10px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+.shop-item.owned {
+  border-color: #178962;
+  background: rgba(210, 255, 71, 0.14);
+}
+.shop-item h4 { font-size: 13px; margin: 0; }
+.shop-item p { font-size: 11px; line-height: 1.35; color: var(--muted); margin: 3px 0 0; }
+.shop-item-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.shop-cost { font-family: 'IBM Plex Mono', monospace; font-weight: 700; font-size: 12px; }
+
+/* Infiltrator Emergency Meeting Modal */
+.meeting-card { max-width: 720px; width: min(720px, calc(100vw - 24px)); }
+.meeting-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.meeting-timer {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 18px;
+  color: #f33919;
+}
+.meeting-result {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #092922;
+  color: #d2ff47;
+  font-weight: 700;
+  text-align: center;
+}
+.meeting-body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+@media (min-width: 600px) {
+  .meeting-body { grid-template-columns: 1.05fr 1fr; }
+}
+.meeting-roster {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.meeting-player-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(9, 41, 34, 0.14);
+  background: #fff;
+  font-size: 12px;
+}
+.meeting-player-row.dead { opacity: 0.5; }
+.meeting-vote-btn {
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid #092922;
+  background: #092922;
+  color: #d2ff47;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.meeting-vote-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.meeting-skip-btn { width: 100%; font-size: 12px; padding: 7px; }
+.meeting-chat-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.meeting-chat-log {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(9, 41, 34, 0.14);
+  background: rgba(9, 41, 34, 0.04);
+  height: 170px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.meeting-chat-log li strong { margin-right: 5px; }
+.meeting-quick-chats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.quick-chat-pill {
+  font-size: 10px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(9, 41, 34, 0.22);
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+.quick-chat-pill:hover { background: #d2ff47; }
+.meeting-chat-form {
+  display: flex;
+  gap: 6px;
+}
+.meeting-chat-form input {
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(9, 41, 34, 0.25);
+  font-size: 12px;
+}
+
+@media (max-width: 680px) {
+  .infiltrator-hud {
+    top: auto;
+    bottom: calc(130px + env(safe-area-inset-bottom));
+    left: 10px;
+    width: min(260px, calc(100vw - 20px));
+    padding: 8px 10px;
+  }
+}

@@ -150,6 +150,127 @@ function buildCameraMesh() {
   return root;
 }
 
+function buildBeaconMesh({ ringInner = 0.7, ringOuter = 0.92, color = '#d2ff47', pillarHeight = 1.55, pillarTop = 0.14, pillarBot = 0.28, label = '', labelScale = [0.82, 0.18, 1], bg = '#092922', textColor = null } = {}) {
+  const root = new THREE.Group();
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(ringInner, ringOuter, 22), ringMat);
+  ring.rotation.x = -Math.PI * 0.5;
+  ring.position.y = 0.04;
+  root.add(ring);
+
+  const pillarMat = new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false,
+  });
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(pillarTop, pillarBot, pillarHeight, 14, 1, true), pillarMat);
+  pillar.position.y = pillarHeight * 0.5;
+  root.add(pillar);
+
+  let badge = null;
+  if (label) {
+    badge = createNameplateSprite(label, { bg, border: color, color: textColor || color });
+    badge.position.set(0, pillarHeight + 0.3, 0);
+    badge.scale.set(labelScale[0], labelScale[1], labelScale[2]);
+    root.add(badge);
+  }
+
+  root.userData = { ring, ringMat, pillar, pillarMat, badge };
+  root.visible = false;
+  return root;
+}
+
+function buildExitZoneMesh() {
+  const root = new THREE.Group();
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: '#d2ff47', transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.55, 1.9, 28), ringMat);
+  ring.rotation.x = -Math.PI * 0.5;
+  ring.position.y = 0.045;
+  root.add(ring);
+
+  const cylMat = new THREE.MeshBasicMaterial({
+    color: '#d2ff47', transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false,
+  });
+  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.65, 2.8, 24, 1, true), cylMat);
+  cyl.position.y = 1.4;
+  root.add(cyl);
+
+  const plate = createNameplateSprite('SALIDA / EXIT', { bg: '#092922', border: '#d2ff47', color: '#d2ff47' });
+  plate.position.set(0, 3.05, 0);
+  plate.scale.set(1.55, 0.34, 1);
+  root.add(plate);
+
+  root.userData = { ring, ringMat, cyl, cylMat, plate };
+  root.visible = false;
+  return root;
+}
+
+function buildLoreUsbMesh() {
+  const root = new THREE.Group();
+
+  const spinner = new THREE.Group();
+  spinner.rotation.set(0.32, 0, 0.24);
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: '#0b2530', emissive: '#37eaff', emissiveIntensity: 0.9, roughness: 0.25, metalness: 0.65,
+  });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.07, 0.34), bodyMat);
+  spinner.add(body);
+
+  const plugMat = new THREE.MeshStandardMaterial({
+    color: '#ffda58', emissive: '#ffda58', emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.9,
+  });
+  const plug = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.1), plugMat);
+  plug.position.set(0, 0, 0.22);
+  spinner.add(plug);
+
+  root.add(spinner);
+
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: '#d2ff47', transparent: true, opacity: 0.85,
+  });
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.025, 8, 24), haloMat);
+  root.add(halo);
+
+  const plate = createNameplateSprite('USB', { bg: '#092922', border: '#37eaff', color: '#37eaff' });
+  plate.position.set(0, 0.56, 0);
+  plate.scale.set(0.78, 0.17, 1);
+  root.add(plate);
+
+  root.userData = { spinner, halo, haloMat, plate };
+  root.visible = false;
+  return root;
+}
+
+function buildMeetingBeaconMesh() {
+  const root = buildBeaconMesh({
+    ringInner: 0.75,
+    ringOuter: 1.0,
+    color: '#f33919',
+    pillarHeight: 1.65,
+    pillarTop: 0.12,
+    pillarBot: 0.24,
+    label: 'JUNTA',
+    labelScale: [0.92, 0.2, 1],
+    bg: '#3f0c06',
+    textColor: '#fcfcf9',
+  });
+  const innerMat = new THREE.MeshBasicMaterial({
+    color: '#fcfcf9', transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false,
+  });
+  const innerRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 24), innerMat);
+  innerRing.rotation.x = -Math.PI * 0.5;
+  innerRing.position.y = 0.045;
+  root.add(innerRing);
+  root.userData.innerRing = innerRing;
+  root.userData.innerMat = innerMat;
+  return root;
+}
+
 export function createBossVisuals(scene) {
   const group = new THREE.Group();
   scene.add(group);
@@ -157,6 +278,61 @@ export function createBossVisuals(scene) {
   const bossMesh = buildBossMesh();
   bossMesh.visible = false;
   group.add(bossMesh);
+
+  // Pre-allocate reusable hidden beacon groups so gameplay toggles cause 0 WebGL shader compiles.
+  const exitGroup = buildExitZoneMesh();
+  group.add(exitGroup);
+
+  const usbGroup = buildLoreUsbMesh();
+  group.add(usbGroup);
+
+  const stationPool = Array.from({ length: 5 }, () => {
+    const station = buildBeaconMesh({
+      ringInner: 0.65,
+      ringOuter: 0.85,
+      color: '#d2ff47',
+      pillarHeight: 1.55,
+      pillarTop: 0.14,
+      pillarBot: 0.28,
+      label: 'E',
+      labelScale: [0.72, 0.16, 1],
+      bg: '#092922',
+      textColor: '#d2ff47',
+    });
+    group.add(station);
+    return station;
+  });
+
+  const lightsBeacon = buildBeaconMesh({
+    ringInner: 0.7,
+    ringOuter: 0.92,
+    color: '#f59e0b',
+    pillarHeight: 1.45,
+    pillarTop: 0.12,
+    pillarBot: 0.24,
+    label: 'LUZ',
+    labelScale: [0.85, 0.19, 1],
+    bg: '#382204',
+    textColor: '#f59e0b',
+  });
+  group.add(lightsBeacon);
+
+  const co2Beacon = buildBeaconMesh({
+    ringInner: 0.7,
+    ringOuter: 0.92,
+    color: '#f33919',
+    pillarHeight: 1.65,
+    pillarTop: 0.14,
+    pillarBot: 0.28,
+    label: 'CO₂',
+    labelScale: [0.85, 0.19, 1],
+    bg: '#3f0c06',
+    textColor: '#f33919',
+  });
+  group.add(co2Beacon);
+
+  const meetingBeacon = buildMeetingBeaconMesh();
+  group.add(meetingBeacon);
 
   let coneMesh = null;
   let coneMat = null;
@@ -186,26 +362,35 @@ export function createBossVisuals(scene) {
     lastConeKey = key;
   }
 
+  function addPropRing(key, prop, radius, color, baseOpacity, pulseAmp, pulseSpeed, yOffset = 0.035) {
+    const mat = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: baseOpacity, side: THREE.DoubleSide, depthWrite: false,
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.84, radius, 22), mat);
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.set(prop.position.x, yOffset, prop.position.z);
+    group.add(ring);
+    propMarkers.set(key, { ring, prop, baseOpacity, pulseAmp, pulseSpeed, yOffset });
+  }
+
   function syncPropMarkers(props) {
     clearPropMarkers();
     if (!Array.isArray(props)) return;
     for (const p of props) {
-      if (!p || p.destroyed || !p.modifier) continue;
-      let color = null;
-      if (p.modifier === 'priority') color = '#d2ff47';
-      else if (p.modifier === 'trap') color = '#f33919';
-      else if (p.modifier === 'armored') color = '#38bdf8';
-      if (!color) continue;
-
+      if (!p || p.destroyed) continue;
       const r = Math.max(0.32, Math.min(1.1, Math.hypot(p.halfExtents?.x || 0.4, p.halfExtents?.z || 0.4)));
-      const mat = new THREE.MeshBasicMaterial({
-        color, transparent: true, opacity: 0.72, side: THREE.DoubleSide,
-      });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.84, r, 20), mat);
-      ring.rotation.x = -Math.PI * 0.5;
-      ring.position.set(p.position.x, 0.035, p.position.z);
-      group.add(ring);
-      propMarkers.set(p.id, { ring, prop: p });
+      if (p.vipTarget) {
+        addPropRing(`${p.id}_vip`, p, r * 1.06, '#ffda58', 0.62, 0.28, 5.5, 0.04);
+      } else if (p.modifier === 'priority') {
+        addPropRing(p.id, p, r, '#d2ff47', 0.48, 0.24, 4, 0.035);
+      } else if (p.modifier === 'trap') {
+        addPropRing(p.id, p, r, '#f33919', 0.52, 0.24, 4.5, 0.035);
+      } else if (p.modifier === 'armored') {
+        addPropRing(p.id, p, r, '#38bdf8', 0.46, 0.2, 3.6, 0.035);
+      }
+      if (p.hasLoreUsb) {
+        addPropRing(`${p.id}_usb`, p, r * 1.18, '#37eaff', 0.34, 0.26, 6.2, 0.048);
+      }
     }
   }
 
@@ -231,7 +416,7 @@ export function createBossVisuals(scene) {
       mesh.position.set(cam.position.x, cam.position.y, cam.position.z);
       const { head, ledMat, cone, coneMat: cMat } = mesh.userData;
       head.rotation.order = 'YXZ';
-      head.rotation.y = cam.yaw;
+      head.rotation.y = Math.PI / 2 - (cam.yaw || 0);
       head.rotation.x = -(cam.pitch || -0.35);
 
       if (cam.disabled) {
@@ -259,7 +444,7 @@ export function createBossVisuals(scene) {
       const b = bossSnap.boss;
       bossMesh.visible = true;
       bossMesh.position.set(b.x, 0, b.z);
-      bossMesh.rotation.y = b.facingRad || 0;
+      bossMesh.rotation.y = Math.PI / 2 - (b.facingRad || 0);
 
       const { leftLeg, rightLeg, leftArm, rightArm, beacon, beaconMat } = bossMesh.userData;
       const walkSwing = b.state === 'chasing' || b.state === 'scared' ? Math.sin(elapsed * 14) * 0.55 : Math.sin(elapsed * 7) * 0.28;
@@ -279,7 +464,7 @@ export function createBossVisuals(scene) {
       if (coneMesh && coneMat) {
         coneMesh.visible = b.state !== 'scared';
         coneMesh.position.set(b.x, 0, b.z);
-        coneMesh.rotation.y = b.facingRad || 0;
+        coneMesh.rotation.y = Math.PI / 2 - (b.facingRad || 0);
         coneMat.color.set(stateColor);
         coneMat.opacity = b.state === 'chasing' ? 0.34 : b.state === 'investigating' ? 0.28 : 0.18;
       }
@@ -317,12 +502,132 @@ export function createBossVisuals(scene) {
     syncCameras(cameras);
 
     // Update prop markers visibility
-    for (const { ring, prop } of propMarkers.values()) {
+    for (const { ring, prop, baseOpacity = 0.45, pulseAmp = 0.22, pulseSpeed = 4, yOffset = 0.035 } of propMarkers.values()) {
       ring.visible = !prop.destroyed;
       if (!prop.destroyed) {
-        ring.position.set(prop.position.x, 0.035, prop.position.z);
-        ring.material.opacity = 0.45 + Math.sin(elapsed * 4) * 0.22;
+        ring.position.set(prop.position.x, yOffset, prop.position.z);
+        ring.material.opacity = baseOpacity + Math.sin(elapsed * pulseSpeed) * pulseAmp;
       }
+    }
+  }
+
+  function setExitZone(visible, pos = null, elapsed = 0) {
+    exitGroup.visible = Boolean(visible && pos);
+    if (!exitGroup.visible) return;
+    exitGroup.position.set(pos.x, 0, pos.z);
+    const pulse = Math.sin(elapsed * 4.2);
+    const scale = 1 + pulse * 0.045;
+    const { ring, ringMat, cylMat, plate } = exitGroup.userData;
+    ring.scale.set(scale, scale, 1);
+    ringMat.opacity = 0.62 + pulse * 0.22;
+    cylMat.opacity = 0.14 + pulse * 0.07;
+    plate.position.y = 3.05 + pulse * 0.08;
+  }
+
+  function setLoreUsb(visible, pos = null, elapsed = 0) {
+    usbGroup.visible = Boolean(visible && pos);
+    if (!usbGroup.visible) return;
+    usbGroup.position.set(pos.x, 0.72 + Math.sin(elapsed * 3.2) * 0.12, pos.z);
+    const { spinner, halo } = usbGroup.userData;
+    spinner.rotation.y = elapsed * 2.2;
+    halo.rotation.x = Math.PI * 0.5 + Math.sin(elapsed * 2.4) * 0.45;
+    halo.rotation.y = elapsed * 2.8;
+  }
+
+  function syncInfiltratorVisuals(elapsed, infSnap, rolePayload = null) {
+    if (!infSnap) {
+      for (const s of stationPool) s.visible = false;
+      lightsBeacon.visible = false;
+      co2Beacon.visible = false;
+      meetingBeacon.visible = false;
+      return;
+    }
+
+    const stations = Array.isArray(infSnap.stations) ? infSnap.stations : [];
+    const isEmployee = rolePayload?.role === 'employee';
+    const assigned = new Set(Array.isArray(rolePayload?.assignedTasks) ? rolePayload.assignedTasks : []);
+    const completed = new Set(Array.isArray(rolePayload?.completedTasks) ? rolePayload.completedTasks : []);
+    const pulse = Math.sin(elapsed * 4.4);
+
+    for (let i = 0; i < stationPool.length; i++) {
+      const node = stationPool[i];
+      const st = stations[i];
+      if (!st) {
+        node.visible = false;
+        continue;
+      }
+      const isAssigned = assigned.has(st.id);
+      const isDone = completed.has(st.id);
+      const { ringMat, pillarMat, badge } = node.userData;
+
+      if (isEmployee && isAssigned) {
+        if (isDone) {
+          node.visible = false;
+          continue;
+        }
+        node.visible = true;
+        node.position.set(st.x, 0, st.z);
+        ringMat.color.set('#d2ff47');
+        pillarMat.color.set('#d2ff47');
+        ringMat.opacity = 0.68 + pulse * 0.22;
+        pillarMat.opacity = 0.18 + pulse * 0.08;
+        if (badge) {
+          badge.visible = true;
+          badge.position.y = 1.85 + pulse * 0.08;
+        }
+      } else {
+        node.visible = true;
+        node.position.set(st.x, 0, st.z);
+        ringMat.color.set('#37eaff');
+        pillarMat.color.set('#37eaff');
+        ringMat.opacity = isEmployee ? 0.16 : 0.2;
+        pillarMat.opacity = isEmployee ? 0.04 : 0.06;
+        if (badge) badge.visible = false;
+      }
+    }
+
+    if (infSnap.meetingButton) {
+      meetingBeacon.visible = true;
+      meetingBeacon.position.set(infSnap.meetingButton.x, 0, infSnap.meetingButton.z);
+      const mPulse = Math.sin(elapsed * 3.8);
+      meetingBeacon.userData.ringMat.opacity = 0.58 + mPulse * 0.24;
+      meetingBeacon.userData.innerMat.opacity = 0.55 + mPulse * 0.2;
+      meetingBeacon.userData.pillarMat.opacity = 0.14 + mPulse * 0.06;
+      if (meetingBeacon.userData.badge) {
+        meetingBeacon.userData.badge.position.y = 1.95 + mPulse * 0.06;
+      }
+    } else {
+      meetingBeacon.visible = false;
+    }
+
+    const activeSabotage = infSnap.sabotage?.type || null;
+    if (infSnap.lightsSwitch) {
+      lightsBeacon.visible = true;
+      lightsBeacon.position.set(infSnap.lightsSwitch.x, 0, infSnap.lightsSwitch.z);
+      const urgent = activeSabotage === 'lights';
+      const lPulse = Math.sin(elapsed * 7.5);
+      lightsBeacon.userData.ringMat.opacity = urgent ? (0.7 + lPulse * 0.25) : 0.22;
+      lightsBeacon.userData.pillarMat.opacity = urgent ? (0.24 + lPulse * 0.1) : 0.05;
+      if (lightsBeacon.userData.badge) {
+        lightsBeacon.userData.badge.visible = urgent;
+        lightsBeacon.userData.badge.position.y = 1.75 + lPulse * 0.08;
+      }
+    } else {
+      lightsBeacon.visible = false;
+    }
+
+    if (infSnap.co2Valve && activeSabotage === 'co2') {
+      co2Beacon.visible = true;
+      co2Beacon.position.set(infSnap.co2Valve.x, 0, infSnap.co2Valve.z);
+      const cPulse = Math.sin(elapsed * 9.5);
+      co2Beacon.userData.ringMat.opacity = 0.72 + cPulse * 0.26;
+      co2Beacon.userData.pillarMat.opacity = 0.26 + cPulse * 0.12;
+      if (co2Beacon.userData.badge) {
+        co2Beacon.userData.badge.visible = true;
+        co2Beacon.userData.badge.position.y = 1.95 + cPulse * 0.09;
+      }
+    } else {
+      co2Beacon.visible = false;
     }
   }
 
@@ -358,6 +663,12 @@ export function createBossVisuals(scene) {
   function clear() {
     bossMesh.visible = false;
     if (coneMesh) coneMesh.visible = false;
+    exitGroup.visible = false;
+    usbGroup.visible = false;
+    for (const s of stationPool) s.visible = false;
+    lightsBeacon.visible = false;
+    co2Beacon.visible = false;
+    meetingBeacon.visible = false;
     for (const mesh of droneMeshes.values()) group.remove(mesh);
     droneMeshes.clear();
     for (const mesh of cameraMeshes.values()) group.remove(mesh);
@@ -365,5 +676,14 @@ export function createBossVisuals(scene) {
     clearPropMarkers();
   }
 
-  return { group, syncPropMarkers, setStressPerson, update, clear };
+  return {
+    group,
+    syncPropMarkers,
+    setStressPerson,
+    setExitZone,
+    setLoreUsb,
+    syncInfiltratorVisuals,
+    update,
+    clear,
+  };
 }

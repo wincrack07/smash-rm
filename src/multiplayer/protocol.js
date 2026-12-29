@@ -40,6 +40,12 @@ export const OPERATORS = [
   { id: 'rivet', name: 'Rivet', color: '#ff74ad' },
 ];
 
+export const ROOM_VARIANTS = Object.freeze(['duel', 'coop', 'infiltrator', 'coop_shift']);
+
+export function resolveVariant(room) {
+  return room?.variant || (room?.combat === false ? 'coop' : 'duel');
+}
+
 export function rankPlayers(room) {
   return [...(room.results ?? room.players)].sort((a, b) =>
     (room.combat && b.kos - a.kos) || b.score - a.score || a.id - b.id);

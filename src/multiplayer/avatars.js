@@ -158,7 +158,7 @@ export function createAvatars(scene, weapons) {
     const blend = 1 - Math.exp(-dt * 18);
     for (const peer of peers.values()) {
       const { rig, legs, arm, label, stripe, shield } = peer;
-      if (!peer.hp) { rig.visible = false; continue; }
+      if (!peer.hp || peer.ejected) { rig.visible = false; continue; }
       // Stationary clients stop sending poses entirely.
       peer.moveAge += dt;
       if (peer.moveAge > 0.2) peer.moveX = peer.moveZ = 0;
@@ -177,9 +177,13 @@ export function createAvatars(scene, weapons) {
       rig.position.y = reducedMotion ? 0 : Math.abs(step) * 0.045;
       peer.swingLeft = Math.max(0, peer.swingLeft - dt);
       const slash = Math.sin(Math.PI * peer.swingLeft / 0.32);
-      arm.rotation.set(0.15 * step - 1.85 * slash + peer.pitch * 0.55, 0.9 * slash, -0.12);
+      if (peer.pretending && peer.swingLeft <= 0) {
+        arm.rotation.set(-0.38 + Math.sin(now / 120) * 0.05, 0, -0.1);
+      } else {
+        arm.rotation.set(0.15 * step - 1.85 * slash + peer.pitch * 0.55, 0.9 * slash, -0.12);
+      }
       stripe.emissiveIntensity = peer.furyUntil > now ? 2.2 : 0.35 + slash * 0.65;
-      for (const model of peer.models) model.visible = model.name === peer.weapon;
+      for (const model of peer.models) model.visible = !peer.weaponHidden && model.name === peer.weapon;
       // Disappear at point-blank range so a teammate cannot block the camera.
       const distance = Math.hypot(rig.position.x - camera.position.x, rig.position.z - camera.position.z, 1.6 - camera.position.y);
       rig.visible = distance > 0.52;
@@ -197,7 +201,7 @@ export function createAvatars(scene, weapons) {
     let closest = Infinity, hint = null;
     const horizontal = Math.tan(camera.fov * Math.PI / 360) * camera.aspect;
     for (const peer of peers.values()) {
-      if (!peer.hp) continue;
+      if (!peer.hp || peer.ejected) continue;
       local.copy(peer.rig.position);
       local.y += 1.2;
       local.applyMatrix4(camera.matrixWorldInverse);
@@ -218,7 +222,7 @@ export function createAvatars(scene, weapons) {
   function target(ray, maxDistance = 16) {
     let player = null;
     for (const peer of peers.values()) {
-      if (!peer.hp || !peer.rig.visible) continue;
+      if (!peer.hp || peer.ejected || !peer.rig.visible) continue;
       const { x, z } = peer.rig.position;
       bounds.min.set(x - 0.36, 0.05, z - 0.36);
       bounds.max.set(x + 0.36, 1.94, z + 0.36);

@@ -10,6 +10,14 @@ export function createDestructionEngine(scene, debris, callbacks) {
   const sim = createSimulation({
     add: (p) => scene.add(attachPropMesh(p)),
     remove: (p) => scene.remove(p.mesh),
+    restore: (p) => {
+      if (p.armored) p.armorBroken = false;
+      if (p.mesh) {
+        p.mesh.visible = true;
+        scene.add(p.mesh);
+      }
+      p.updateVisualDamage?.(1);
+    },
     hit: (p, pos, dir, chain, crit) => {
       if (!p.destroyed) p.updateVisualDamage(p.hp / p.maxHp);
       hitEffect(p, pos, dir, chain, crit, p.destroyed, true);
@@ -81,7 +89,25 @@ export function createDestructionEngine(scene, debris, callbacks) {
     for (const row of frame.props || []) {
       const [id, hp, x, y, z, rx, ry, rz, heldBy, hissing] = row;
       const p = sim.props[id - 1];
-      if (!p || p.destroyed) continue;
+      if (!p) continue;
+      if (p.destroyed) {
+        if (hp > 0) {
+          p.destroyed = false;
+          p.hp = hp;
+          p.heldBy = heldBy;
+          p.hissing = hissing;
+          if (p.armored) p.armorBroken = false;
+          if (p.mesh) {
+            p.mesh.visible = true;
+            scene.add(p.mesh);
+          }
+          p.updateVisualDamage?.(p.maxHp ? hp / p.maxHp : 1);
+          p.position.set(x, y, z);
+          p.rotation.set(rx, ry, rz);
+          p.target = instant ? null : row;
+        }
+        continue;
+      }
       if (hp <= 0) {
         p.hp = 0;
         p.heldBy = null;
@@ -166,12 +192,16 @@ export function createDestructionEngine(scene, debris, callbacks) {
   }
 
   function restoreProp(propId) {
+    if (typeof sim.restoreProp === 'function') {
+      return sim.restoreProp(propId);
+    }
     const p = sim.props.find((item) => item.id === propId);
     if (!p || !p.destroyed) return false;
     p.destroyed = false;
     p.hp = p.maxHp;
     p.heldBy = null;
     p.hissing = false;
+    if (p.armored) p.armorBroken = false;
     p.updateVisualDamage?.(1);
     if (p.mesh) {
       p.mesh.visible = true;
@@ -182,7 +212,9 @@ export function createDestructionEngine(scene, debris, callbacks) {
 
   return {
     props: sim.props, addProps: sim.addProps, getHeldProp: sim.getHeldProp,
-    getStats: sim.getStats, raycastProps: sim.raycastProps, strike: sim.strike,
+    getStats: sim.getStats, raycastProps: sim.raycastProps,
+    strike: (ray, origin, spec, charge, fury, strikeOpts) =>
+      sim.strike(ray, origin, spec, charge, fury, 'local', strikeOpts),
     loadProps, pickupOrThrow, update, applyFrame, restoreProp,
     setQualityScale: (scale) => { qualityScale = scale; },
   };

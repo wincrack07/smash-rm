@@ -4,8 +4,11 @@ import { buildRoomLayout, spawnSupplyDrop } from '../src/rooms/roomLayouts.js';
 import { ROOM_W, ROOM_D } from '../src/rooms/dimensions.js';
 import { WEAPON_SPECS } from '../src/weapons/specs.js';
 import { ROOM_PRESETS, GAME_MODES } from '../src/utils/i18n.js';
+import { InfiltratorSimulation, INFILTRATOR_PHASES } from '../src/gameplay/infiltratorMode.js';
+import { CoopShiftSimulation, COOP_PHASES } from '../src/gameplay/coopShiftMode.js';
+import { getLevelConfig } from '../src/gameplay/levels.js';
 import { blast, collidePlayer, hasWinner, melee, respawnPlayers, spawnPlayer } from './combat.js';
-import { MAX_PITCH, cleanText, rounded, OPERATORS, SHIELD_MS, MAX_PLAYERS, MAX_DROPS, COUNTDOWN_MS, ROUND_MS } from '../src/multiplayer/protocol.js';
+import { MAX_PITCH, ROOM_VARIANTS, cleanText, rounded, OPERATORS, SHIELD_MS, MAX_PLAYERS, MAX_DROPS, COUNTDOWN_MS, ROUND_MS } from '../src/multiplayer/protocol.js';
 
 const clamp = (v, min, max) => Math.max(min, Math.min(v, max));
 const vector = (v) => [rounded(v.x), rounded(v.y), rounded(v.z)];
@@ -14,8 +17,16 @@ const finiteArray = (a, size) => Array.isArray(a) && a.length === size && a.ever
 export function settingsFor(input) {
   if (!ROOM_PRESETS.some((r) => r.id === input?.roomId) ||
       !GAME_MODES.some((m) => m.id === input?.mode)) return null;
+  if (input.variant !== undefined && !ROOM_VARIANTS.includes(input.variant)) return null;
   const seed = cleanText(input.seed, 20).toUpperCase().slice(0, 20) || 'DEMO';
-  return { roomId: input.roomId, mode: input.mode, seed, combat: input.combat !== false };
+  if (input.variant === 'infiltrator') {
+    return { roomId: input.roomId, mode: 'free', seed, combat: false, variant: 'infiltrator' };
+  }
+  if (input.variant === 'coop_shift') {
+    return { roomId: getLevelConfig(1).roomId, mode: 'free', seed, combat: false, variant: 'coop_shift' };
+  }
+  const combat = input.variant === 'coop' ? false : input.variant === 'duel' ? true : input.combat !== false;
+  return { roomId: input.roomId, mode: input.mode, seed, combat };
 }
 
 function resetPlayer(player, { roomId, combat }) {
@@ -53,14 +64,41 @@ export class Match {
     };
     this.events = [];
     this.combatEvents = [];
+    this.modeEvents = [];
     this.lastRows = [];
+    this.lastModeKey = '';
+    this.infiltrator = null;
+    this.coopShift = null;
     this.world = createSimulation({
+      canDamage: (p, owner) => {
+        if (!this.infiltrator || !p.vipTarget) return true;
+        return this.infiltrator.canDamageProp(owner, p);
+      },
       hit: (p, pos, dir, chain, crit) => {
         this.events.push({ id: p.id, actor: p.owner, pos: vector(pos), dir: vector(dir), chain, crit, broken: p.destroyed });
-        if (p.destroyed) this.score(p, chain);
+        if (p.destroyed) {
+          this.score(p, chain);
+          if (this.infiltrator) {
+            const infEv = this.infiltrator.onPropDestroyed(p, p.owner, this.now);
+            if (infEv) this.modeEvents.push(infEv);
+          }
+          if (this.coopShift) {
+            const res = this.coopShift.registerPropDestroyed(p, pos, {
+              playerId: p.owner,
+              weaponId: this.player(p.owner)?.weapon || 'bat',
+            });
+            if (res?.trapTriggered) {
+              this.modeEvents.push({ type: 'trapTriggered', propId: p.id, pos: vector(pos) });
+            }
+          }
+        }
       },
       explosion: (pos, actor) => {
         this.events.push({ explosion: true, pos: vector(pos), actor });
+        if (this.coopShift) {
+          const camEvs = this.coopShift.registerExplosion(pos);
+          if (Array.isArray(camEvs) && camEvs.length) this.modeEvents.push(...camEvs);
+        }
         blast(this, pos, actor);
       },
       collidePlayer: (pos, velocity, owner, thrown) => collidePlayer(this, pos, velocity, owner, thrown),
@@ -109,8 +147,26 @@ export class Match {
     if (!p) return;
     this.world.release(id);
     p.leftAt = now;
+    if (this.infiltrator && s.phase === 'playing') {
+      const infEv = this.infiltrator.handlePlayerLeave(id, now);
+      if (infEv) this.modeEvents.push(infEv);
+      if (this.infiltrator.phase === INFILTRATOR_PHASES.ENDED) this.finish(now);
+    }
     if (permanent) s.players = s.players.filter((other) => other.id !== id);
     if (s.host === id) s.host = this.active[0]?.id ?? null;
+  }
+
+  rolePayloadFor(playerId) {
+    return this.infiltrator?.getRolePayload(playerId) ?? null;
+  }
+
+  needsContinuousTick() {
+    return Boolean(
+      this.state.phase === 'playing' && (
+        (this.infiltrator && this.infiltrator.phase !== INFILTRATOR_PHASES.ENDED) ||
+        (this.coopShift && this.coopShift.phase !== COOP_PHASES.ENDED)
+      ),
+    );
   }
 
   start(now) {
@@ -122,11 +178,29 @@ export class Match {
     s.results = null;
     s.drops = [];
     s.dropAt = 0;
-    for (const p of s.players) resetPlayer(p, s);
     this.events = [];
     this.combatEvents = [];
+    this.modeEvents = [];
     this.lastRows = [];
-    this.world.loadProps(buildRoomLayout(s.roomId, s.seed));
+    this.lastModeKey = '';
+    this.infiltrator = null;
+    this.coopShift = null;
+    if (s.variant === 'coop_shift') {
+      s.roomId = getLevelConfig(1).roomId;
+      for (const p of s.players) resetPlayer(p, s);
+      this.world.loadProps(buildRoomLayout(s.roomId, s.seed));
+      this.coopShift = new CoopShiftSimulation();
+      this.coopShift.startDay(1, { seed: s.seed, players: this.active, props: this.world.props, now: s.startAt });
+    } else if (s.variant === 'infiltrator') {
+      for (const p of s.players) resetPlayer(p, s);
+      this.world.loadProps(buildRoomLayout(s.roomId, s.seed));
+      this.infiltrator = new InfiltratorSimulation({
+        roomId: s.roomId, seed: s.seed, players: this.active, props: this.world.props, now: s.startAt,
+      });
+    } else {
+      for (const p of s.players) resetPlayer(p, s);
+      this.world.loadProps(buildRoomLayout(s.roomId, s.seed));
+    }
     this.lastStep = s.startAt;
   }
 
@@ -207,7 +281,7 @@ export class Match {
     }
     if (!this.canPlay(now)) return;
     this.now = now;
-    if (msg.type === 'drop' && p.id === s.host && s.mode === 'free' && now >= s.dropAt && s.drops.length < MAX_DROPS) {
+    if (msg.type === 'drop' && p.id === s.host && s.mode === 'free' && !this.infiltrator && !this.coopShift && now >= s.dropAt && s.drops.length < MAX_DROPS) {
       const seed = now >>> 0;
       s.drops.push(seed);
       s.dropAt = now + 1500;
@@ -217,9 +291,94 @@ export class Match {
       return 'drop';
     }
     if (!p.hp || (s.combat && (msg.revision ?? 0) !== p.revision)) return;
+    if (this.coopShift) {
+      if (msg.type === 'next_day' && p.id === s.host && this.coopShift.phase === COOP_PHASES.SHOP) {
+        const nextDayNum = this.coopShift.day + 1;
+        const nextLevel = getLevelConfig(nextDayNum);
+        s.roomId = nextLevel.roomId;
+        s.drops = [];
+        s.dropAt = 0;
+        this.lastRows = [];
+        this.lastModeKey = '';
+        this.events = [];
+        this.modeEvents = [];
+        for (const pl of s.players) resetPlayer(pl, s);
+        this.world.loadProps(buildRoomLayout(s.roomId, `${s.seed}-D${nextDayNum}`));
+        this.coopShift.startDay(nextDayNum, { seed: s.seed, players: this.active, props: this.world.props, now });
+        this.lastStep = now;
+        return 'next_day';
+      }
+      if (msg.type === 'buy_upgrade' && this.coopShift.phase === COOP_PHASES.SHOP) {
+        const res = this.coopShift.buyTeamUpgrade(msg.upgradeId);
+        if (!res.ok) return;
+        this.modeEvents.push({ type: 'upgradeBought', upgradeId: msg.upgradeId, by: p.id, wallet: res.wallet });
+        return 'coop_update';
+      }
+      if (this.coopShift.phase === COOP_PHASES.SHOP) return;
+      if (msg.type === 'pretend') {
+        const cur = Boolean(this.coopShift.playerFlags[p.id]?.pretending);
+        this.coopShift.setPlayerFlag(p.id, { pretending: !cur, operator: p.operator, x: p.x, z: p.z }, this.world.props);
+        return 'coop_update';
+      }
+      if (msg.type === 'crouch') {
+        this.coopShift.setPlayerFlag(p.id, { crouching: Boolean(msg.crouching), operator: p.operator, x: p.x, z: p.z }, this.world.props);
+        return 'coop_update';
+      }
+    }
+    if (this.infiltrator) {
+      if (msg.type === 'meeting_chat') {
+        const ev = this.infiltrator.postChat(p.id, msg.text, now);
+        if (!ev) return;
+        this.modeEvents.push({ type: 'chatMessage', ...ev });
+        return 'infiltrator_update';
+      }
+      if (msg.type === 'vote') {
+        const ev = this.infiltrator.castVote(p.id, msg.targetId, now);
+        if (!ev) return;
+        this.modeEvents.push(ev);
+        return 'infiltrator_update';
+      }
+      if (msg.type === 'task_complete') {
+        const res = this.infiltrator.completeTask(p.id, msg.stationId, { x: p.x, z: p.z }, now);
+        if (!res.ok) return;
+        this.modeEvents.push({ type: 'taskCompleted', playerId: p.id, stationId: res.stationId, taskProgress: res.taskProgress });
+        return 'infiltrator_update';
+      }
+      if (msg.type === 'sabotage') {
+        const ev = this.infiltrator.triggerSabotage(p.id, msg.sabotageType, now);
+        if (!ev) return;
+        this.modeEvents.push(ev);
+        return 'infiltrator_update';
+      }
+      if (msg.type === 'fix_sabotage') {
+        const ev = this.infiltrator.fixSabotage(p.id, { x: p.x, z: p.z }, now);
+        if (!ev) return;
+        this.modeEvents.push(ev);
+        return 'infiltrator_update';
+      }
+      if (msg.type === 'report') {
+        const ev = this.infiltrator.callMeeting(p.id, { x: p.x, z: p.z }, this.world.props, now, { isReport: Boolean(msg.isReport) });
+        if (!ev) return;
+        this.modeEvents.push(ev);
+        return 'infiltrator_update';
+      }
+      if (msg.type === 'pretend') {
+        const res = this.infiltrator.togglePretend(p.id);
+        if (res === null) return;
+        return 'infiltrator_update';
+      }
+      if (msg.type === 'toggle_hide_weapon') {
+        const res = this.infiltrator.toggleHideWeapon(p.id);
+        if (res === null) return;
+        return 'infiltrator_update';
+      }
+      const ps = this.infiltrator.playerStates.get(String(p.id));
+      if (!ps || !ps.alive || ps.ejected || this.infiltrator.phase !== INFILTRATOR_PHASES.PLAYING) return;
+    }
     if (msg.type === 'fury' && p.fury >= 100 && p.furyUntil <= now) {
       p.fury = 0;
       p.furyUntil = now + 7000;
+      if (this.coopShift) this.coopShift.activateRage();
       return 'fury';
     }
     if (msg.type === 'charge') {
@@ -240,14 +399,51 @@ export class Match {
     p.chargeAt = 0;
     p.shieldUntil = 0;
     p.readyAt = now + (throwing ? 220 : spec.cooldown * 1000 - 35);
+    if (this.infiltrator) this.infiltrator.revealWeapon(p.id);
     if (throwing || spec.isLauncher) {
+      if (throwing && this.infiltrator) {
+        const held = this.world.getHeldProp(p.id);
+        if (!held) {
+          const candidate = this.world.raycastProps(ray, 4.2)?.prop;
+          if (candidate && !this.infiltrator.canDamageProp(p.id, candidate)) return;
+        } else if (!this.infiltrator.canDamageProp(p.id, held)) {
+          this.world.release(p.id);
+          return 'throw';
+        }
+      }
       const action = this.world.pickupOrThrow(throwing ? ray : null, origin, dir, p.id);
       if (action === 'pickup') this.positionHeld(p);
+      if (this.coopShift && spec.isLauncher && action === 'ball') {
+        const coopEvs = this.coopShift.registerSwing({
+          playerId: p.id, operatorId: p.operator, weaponId: p.weapon,
+          position: { x: p.x, y: 1.55, z: p.z },
+          dir: { x: dir.x, y: dir.y, z: dir.z },
+          charge: 0, props: this.world.props,
+        });
+        if (coopEvs.length) this.modeEvents.push(...coopEvs);
+      }
       return action;
     }
     const charge = clamp(Number.isFinite(msg.charge) ? msg.charge : 0, 0, charged);
     if (s.combat) melee(this, p, spec, dir, charge);
-    this.world.strike(ray, origin, spec, charge, p.furyUntil > now, p.id);
+    const strikeOpts = {};
+    if (this.infiltrator) {
+      strikeOpts.canDamage = (prop) => this.infiltrator.canDamageProp(p.id, prop);
+    }
+    if (this.coopShift) {
+      const mods = this.coopShift.getModifiersFor(p.operator);
+      strikeOpts.reachBonus = mods.reachBonus;
+      strikeOpts.armorBreakNoCharge = mods.armorBreakNoCharge;
+      strikeOpts.armorDamageMult = mods.armorDamageMult;
+      const coopEvs = this.coopShift.registerSwing({
+        playerId: p.id, operatorId: p.operator, weaponId: p.weapon,
+        position: { x: p.x, y: 1.55, z: p.z },
+        dir: { x: dir.x, y: dir.y, z: dir.z },
+        charge, props: this.world.props,
+      });
+      if (coopEvs.length) this.modeEvents.push(...coopEvs);
+    }
+    this.world.strike(ray, origin, spec, charge, p.furyUntil > now, p.id, strikeOpts);
     return 'swing';
   }
 
@@ -257,6 +453,7 @@ export class Match {
     if (s.phase !== 'playing' || now < s.startAt) return;
     const until = Math.min(this.deadline, now);
     this.now = until;
+    const stepDt = Math.max(0, Math.min(0.25, (until - this.lastStep) / 1000));
     if (s.combat) respawnPlayers(this, until);
     this.lastStep = Math.max(this.lastStep, until - 250);
     if (this.world.moving()) {
@@ -267,7 +464,34 @@ export class Match {
       }
     }
     this.lastStep = until;
-    if (now >= this.deadline || hasWinner(s) || (s.mode === 'clear' && this.world.getStats().remainingCount === 0)) {
+    if (this.infiltrator) {
+      const infEvents = this.infiltrator.advance(until);
+      if (infEvents.length) this.modeEvents.push(...infEvents);
+      if (this.infiltrator.phase === INFILTRATOR_PHASES.ENDED) {
+        this.finish(until);
+        return;
+      }
+    }
+    if (this.coopShift) {
+      const coopEvents = this.coopShift.step(stepDt, {
+        players: this.active,
+        props: this.world.props,
+        destroyedValue: this.world.getStats().destroyedValue,
+        now: until,
+      });
+      for (const ev of coopEvents) {
+        if (ev.type === 'propRepaired') {
+          this.world.restoreProp(ev.propId);
+          this.events.push({ restored: true, id: ev.propId });
+        }
+        this.modeEvents.push(ev);
+      }
+      if (this.coopShift.phase === COOP_PHASES.ENDED) {
+        this.finish(until);
+        return;
+      }
+    }
+    if (now >= this.deadline || hasWinner(s) || (!this.infiltrator && !this.coopShift && s.mode === 'clear' && this.world.getStats().remainingCount === 0)) {
       this.finish(until);
     }
   }
@@ -290,11 +514,15 @@ export class Match {
 
   // Full state is only sent on join/reconnect, a new round or explicit resync.
   snapshot(now) {
-    const { code, roomId, seed, mode, combat, phase, round, startAt, endAt, drops, results } = this.state;
-    return {
+    const { code, roomId, seed, mode, combat, variant, phase, round, startAt, endAt, drops, results } = this.state;
+    const snap = {
       type: 'state', code, roomId, seed, mode, combat, phase, round, startAt, endAt, drops, results, now,
       ...this.roster(), props: this.world.props.map(propRow), balls: this.balls(),
     };
+    if (variant) snap.variant = variant;
+    if (this.infiltrator) snap.infiltrator = this.infiltrator.getPublicSnapshot(now);
+    if (this.coopShift) snap.coopShift = this.coopShift.getPublicSnapshot(now);
+    return snap;
   }
 
   frame() {
@@ -310,11 +538,37 @@ export class Match {
     const balls = this.balls();
     const events = this.events.splice(0);
     const combat = this.combatEvents.splice(0);
-    const changed = combat.length || props.length || balls.length || this.hadBalls || events.length;
+    const modeEvents = this.modeEvents.splice(0);
+    let infiltratorSnap = null;
+    let coopShiftSnap = null;
+    let modeChanged = false;
+    if (this.infiltrator) {
+      infiltratorSnap = this.infiltrator.getPublicSnapshot(this.now ?? this.lastStep);
+      const key = JSON.stringify(infiltratorSnap);
+      if (key !== this.lastModeKey) {
+        this.lastModeKey = key;
+        modeChanged = true;
+      }
+    } else if (this.coopShift) {
+      coopShiftSnap = this.coopShift.getPublicSnapshot(this.now ?? this.lastStep);
+      const key = JSON.stringify(coopShiftSnap);
+      if (key !== this.lastModeKey) {
+        this.lastModeKey = key;
+        modeChanged = true;
+      }
+    }
+    const changed = combat.length || props.length || balls.length || this.hadBalls || events.length || modeEvents.length || modeChanged;
     this.hadBalls = balls.length > 0;
     if (!changed) return null;
     const frame = { type: 'frame', round: this.state.round, props, balls, events, combat };
-    if (combat.length || events.some((ev) => ev.broken)) Object.assign(frame, this.roster());
+    if (this.infiltrator) {
+      frame.infiltrator = infiltratorSnap;
+      if (modeEvents.length) frame.modeEvents = modeEvents;
+    } else if (this.coopShift) {
+      frame.coopShift = coopShiftSnap;
+      if (modeEvents.length) frame.modeEvents = modeEvents;
+    }
+    if (combat.length || events.some((ev) => ev.broken || ev.restored)) Object.assign(frame, this.roster());
     return frame;
   }
 
@@ -323,11 +577,17 @@ export class Match {
   checkpoint() {
     return {
       state: this.state, lastStep: this.lastStep,
+      infiltrator: this.infiltrator?.serialize() ?? null,
+      coopShift: this.coopShift?.serialize() ?? null,
       props: this.world.props.map((p) => ({
         position: p.position.toArray(), rotation: p.rotation.toArray(),
         vel: p.vel.toArray(), angVel: p.angVel.toArray(), hp: p.hp, destroyed: p.destroyed,
         hissing: p.hissing, hissTimer: p.hissTimer, heldBy: p.heldBy, owner: p.owner,
         grounded: p.grounded, thrown: p.thrown, supportedBy: p.supportedBy,
+        ...(p.armored ? { armored: true, armorBroken: Boolean(p.armorBroken), armorResistance: p.armorResistance } : {}),
+        ...(p.modifier ? { modifier: p.modifier } : {}),
+        ...(p.isTrap ? { isTrap: true } : {}),
+        ...(p.vipTarget ? { vipTarget: true } : {}),
       })),
       balls: this.world.projectiles.map((b) => ({ ...b, position: b.position.toArray(), vel: b.vel.toArray() })),
     };
@@ -335,7 +595,10 @@ export class Match {
 
   restore(saved) {
     const s = this.state;
-    this.world.loadProps(buildRoomLayout(s.roomId, s.seed));
+    const layoutSeed = saved.coopShift && saved.coopShift.day > 1
+      ? `${s.seed}-D${saved.coopShift.day}`
+      : s.seed;
+    this.world.loadProps(buildRoomLayout(s.roomId, layoutSeed));
     for (const seed of s.drops) this.world.addProps(spawnSupplyDrop(s.seed, seed));
     this.lastStep = saved.lastStep;
     for (const [i, body] of saved.props.entries()) {
@@ -347,6 +610,22 @@ export class Match {
       p.vel.fromArray(vel);
       p.angVel.fromArray(angVel);
       this.lastRows[p.id] = propRow(p);
+    }
+    if (saved.infiltrator) {
+      this.infiltrator = InfiltratorSimulation.deserialize(saved.infiltrator);
+      const vipIds = new Set(this.infiltrator.vipPropIds);
+      for (const p of this.world.props) {
+        if (vipIds.has(p.id)) p.vipTarget = true;
+      }
+      this.lastModeKey = JSON.stringify(this.infiltrator.getPublicSnapshot(this.lastStep));
+    }
+    if (saved.coopShift) {
+      this.coopShift = CoopShiftSimulation.deserialize(saved.coopShift);
+      for (const entry of this.coopShift.propModifiers) {
+        const p = this.world.props.find((item) => item.id === entry.id);
+        if (p && !p.modifier) p.modifier = entry.modifier;
+      }
+      this.lastModeKey = JSON.stringify(this.coopShift.getPublicSnapshot(this.lastStep));
     }
     this.hadBalls = saved.balls.length > 0;
     for (const b of saved.balls) {

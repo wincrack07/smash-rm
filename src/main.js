@@ -21,6 +21,9 @@ import {
 } from './characters/customPersona.js';
 import { createCampaignController, loadCampaignProgress, getTodayDateStr } from './gameplay/campaignController.js';
 import { CAMPAIGN_LEVELS, getLevelConfig } from './gameplay/levels.js';
+import { OPERATORS } from './multiplayer/protocol.js';
+import { STORY_CHAPTERS, getStoryChapter, loadStoryState, saveStoryState } from './gameplay/narrative.js';
+import { SHOP_UPGRADES, getOperatorProfile, buyUpgrade } from './gameplay/shopUpgrades.js';
 import {
   loadLocalProfile,
   syncProfileWithServer,
@@ -128,12 +131,45 @@ let playerCustomBadge = null;
 let lastCampaignResult = null;
 let currentLbBoard = 'global';
 let lastBossHudAt = 0;
+let selectedOperator = OPERATORS[0].id;
+try {
+  const savedOp = localStorage.getItem('smash_rm_operator');
+  if (OPERATORS.some((op) => op.id === savedOp)) selectedOperator = savedOp;
+} catch {}
+let storyState = loadStoryState();
+let activeStoryTab = 'slack';
+let coopShopCtx = null;
+let intercomTimer = null;
+let soloAlarmSirenTimer = 0;
+function showIntercom(msg) {
+  if (!msg || !msg.text) return;
+  const feed = $('intercom-feed');
+  if (!feed) return;
+  sound.playIntercomBeep?.();
+  feed.hidden = false;
+  feed.className = `intercom-feed tone-${msg.tone || 'info'}`;
+  $('intercom-sender').textContent = msg.sender || 'RRHH';
+  $('intercom-channel').textContent = msg.channel || '#intercom';
+  $('intercom-text').textContent = msg.text;
+  clearTimeout(intercomTimer);
+  intercomTimer = window.setTimeout(() => { feed.hidden = true; }, 4800);
+}
 const campaign = createCampaignController(scene, {
   onToast: (msg) => showToast(msg),
   onPropRepaired: (propId) => destruction.restoreProp(propId),
   onAlertFlash: (color) => hud.triggerFlash(color, 0.35),
+  onIntercom: showIntercom,
+  onAlarmStart: () => {
+    sound.playAlarmSiren?.();
+    soloAlarmSirenTimer = 0;
+  },
+  onUsbCollected: () => {
+    sound.playUsbPickup?.();
+    storyState = loadStoryState();
+  },
   onRunEnd: (result) => {
     lastCampaignResult = result;
+    if (result?.storyState) storyState = result.storyState;
     finishRun();
   },
 });
@@ -358,7 +394,12 @@ function loadRoom(presetId, seedText) {
   }
   applyCustomPersonaTo3D();
   if (!multiplayer.active && (state.mode === 'campaign' || state.mode === 'daily')) {
-    campaign.startWithProps(destruction.props, state.seed, state.lang);
+    storyState = loadStoryState();
+    weapons.setPlayerColor(null, selectedOperator);
+    campaign.startWithProps(destruction.props, state.seed, state.lang, {
+      operatorId: selectedOperator,
+      ownedUpgrades: storyState.ownedUpgrades || [],
+    });
     campaign.setStressPerson(customPersona.stressPerson, state.lang);
     state.timeRemaining = campaign.levelConfig?.timeLimitSec || 90;
     const bossHud = $('boss-hud');
@@ -367,12 +408,26 @@ function loadRoom(presetId, seedText) {
     campaign.reset();
     const bossHud = $('boss-hud');
     if (bossHud) bossHud.hidden = true;
+    const vig = $('alarm-vignette');
+    if (vig) vig.classList.remove('alarm', 'blackout');
+    const feed = $('intercom-feed');
+    if (feed) feed.hidden = true;
   }
 }
 
 const multiplayer = createMultiplayer({
   state, scene, camera, weapons, sound, destruction, hud, env, debris, haptic,
   warmRoom, loadRoom, setScreen, finishRun, showToast, applyCopy, furyEffects,
+  visuals: campaign.visuals,
+  onReleasePointer: () => mouseLook.release(),
+  onEnterPointer: () => { if (state.screen === 'playing') mouseLook.enter(); },
+  onOpenCoopShop: (ctx) => openShopModal(ctx),
+  onCloseCoopShop: () => closeCoopShop(),
+  onOperatorChange: (id) => {
+    selectedOperator = id;
+    campaign.setLoadout({ operatorId: id, ownedUpgrades: storyState.ownedUpgrades || [] });
+    renderChips();
+  },
 });
 
 // Render UI copy & dynamic chips
@@ -438,6 +493,31 @@ function renderChips() {
           renderChips();
         });
         levelChips.appendChild(b);
+      }
+    }
+  }
+
+  const storyStrip = $('story-strip');
+  if (storyStrip) {
+    storyStrip.hidden = state.mode !== 'campaign';
+    if (state.mode === 'campaign') {
+      const ch = getStoryChapter(state.campaignLevel);
+      const isEn = state.lang === 'en';
+      const usbCount = (storyState.collectedUsbs || []).length;
+      const teaserEl = $('story-teaser');
+      if (teaserEl) {
+        teaserEl.textContent = `${isEn ? ch.dayTagEn : ch.dayTagEs} (${ch.channel}) — ${isEn ? ch.headlineEn : ch.headlineEs} · USB ${usbCount}/5`;
+      }
+      const opProf = getOperatorProfile(selectedOperator);
+      const opName = OPERATORS.find((o) => o.id === selectedOperator)?.name || selectedOperator;
+      const storyBtn = $('open-story-btn');
+      const shopBtn = $('open-shop-btn');
+      const opBtn = $('open-operator-btn');
+      if (storyBtn) storyBtn.textContent = t.storyBtn;
+      if (shopBtn) shopBtn.textContent = `${t.shopBtn} · $${(storyState.wallet || 0).toLocaleString()}`;
+      if (opBtn) {
+        opBtn.textContent = `${t.operatorBtn}: ${opName}`;
+        opBtn.title = `${isEn ? opProf.passiveNameEn : opProf.passiveNameEs}: ${isEn ? opProf.passiveDescEn : opProf.passiveDescEs}`;
       }
     }
   }
@@ -628,6 +708,15 @@ function setScreen(next) {
   if (next === 'invoice' || next === 'landing') {
     $('modal-settings').classList.remove('open');
     $('modal-characters').classList.remove('open');
+    $('modal-story')?.classList.remove('open');
+    $('modal-shop')?.classList.remove('open');
+    coopShopCtx = null;
+  }
+  if (next !== 'playing') {
+    const vig = $('alarm-vignette');
+    if (vig && !multiplayer.isInfiltrator && !multiplayer.isCoopShift) vig.classList.remove('alarm', 'blackout');
+    const feed = $('intercom-feed');
+    if (feed) feed.hidden = true;
   }
   state.screen = next;
   env.setCeilingVisible(next !== 'map');
@@ -663,9 +752,12 @@ function enterGame(seedText) {
   let roomId = state.roomId;
   let seed = seedText || 'DEMO';
   if (!multiplayer.active && (state.mode === 'campaign' || state.mode === 'daily')) {
+    storyState = loadStoryState();
     const prep = campaign.prepareLevel(state.campaignLevel, {
       daily: state.mode === 'daily',
       language: state.lang,
+      operatorId: selectedOperator,
+      ownedUpgrades: storyState.ownedUpgrades || [],
     });
     roomId = prep.roomId;
     seed = prep.seed;
@@ -698,19 +790,46 @@ function finishRun() {
 
   const gradeRow = $('inv-grade-row');
   const nextBtn = $('inv-next-btn');
+  const shopBtn = $('inv-shop-btn');
+  const endingCard = $('inv-story-ending');
   const globalRow = $('inv-global-row');
   if (lastCampaignResult) {
     if (gradeRow) {
       gradeRow.hidden = false;
+      const failText = lastCampaignResult.reason === 'fired'
+        ? (state.lang === 'en' ? 'FIRED (3 STRIKES)' : 'DESPEDIDO (3 AVISOS)')
+        : lastCampaignResult.reason === 'escape_timeout'
+          ? (state.lang === 'en' ? 'ALARM EXPIRED' : 'ALARMA AGOTADA')
+          : (state.lang === 'en' ? 'QUOTA MISSED' : 'CUOTA INCOMPLETA');
       $('inv-grade').textContent = lastCampaignResult.passed
         ? `${lastCampaignResult.grade} · ${state.lang === 'en' ? 'PASSED' : 'SUPERADO'}`
-        : `F · ${lastCampaignResult.reason === 'fired' ? (state.lang === 'en' ? 'FIRED (3 STRIKES)' : 'DESPEDIDO (3 AVISOS)') : (state.lang === 'en' ? 'QUOTA MISSED' : 'CUOTA INCOMPLETA')}`;
+        : `F · ${failText}`;
+    }
+    if (endingCard && lastCampaignResult.ending) {
+      const en = lastCampaignResult.ending;
+      endingCard.hidden = false;
+      $('inv-ending-title').textContent = state.lang === 'en' ? en.titleEn : en.titleEs;
+      $('inv-ending-badge').textContent = state.lang === 'en' ? en.badgeEn : en.badgeEs;
+      $('inv-ending-body').textContent = state.lang === 'en' ? en.bodyEn : en.bodyEs;
+      const usbTotal = (lastCampaignResult.storyState?.collectedUsbs || []).length;
+      const bonusNote = lastCampaignResult.walletDelta
+        ? ` · +$${lastCampaignResult.walletDelta.toLocaleString()}`
+        : '';
+      $('inv-ending-meta').textContent = `USB: ${usbTotal}/5${bonusNote}`;
+    } else if (endingCard) {
+      endingCard.hidden = true;
+    }
+    if (shopBtn) {
+      shopBtn.hidden = false;
+      shopBtn.textContent = `${COPY[state.lang].shopBtn} · $${(storyState.wallet || 0).toLocaleString()}`;
     }
     if (nextBtn) {
       nextBtn.hidden = !(lastCampaignResult.passed && !lastCampaignResult.isDaily);
     }
   } else {
     if (gradeRow) gradeRow.hidden = true;
+    if (endingCard) endingCard.hidden = true;
+    if (shopBtn) shopBtn.hidden = true;
     if (nextBtn) nextBtn.hidden = true;
   }
 
@@ -921,7 +1040,13 @@ function performReleaseAttack() {
 
   sound.playSwing(isChargedCrit || spec.id === 'sledge');
 
-  const { hit } = destruction.strike(ray, state.playerPos, spec, chargedRatio, state.furyActive);
+  const mods = campaign.active ? campaign.getActiveModifiers() : null;
+  const strikeOpts = mods ? {
+    reachBonus: mods.reachBonus || 0,
+    armorBreakNoCharge: Boolean(mods.armorBreakNoCharge),
+    armorDamageMult: mods.armorDamageMult || 1,
+  } : undefined;
+  const { hit } = destruction.strike(ray, state.playerPos, spec, chargedRatio, state.furyActive, strikeOpts);
   if (campaign.active) {
     campaign.onWeaponSwing({ weaponId: spec.id, playerPos: state.playerPos, ray, chargedRatio, isCrit: isChargedCrit });
   }
@@ -1017,9 +1142,14 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'escape' || k === 'p') {
     if (e.repeat || (k === 'p' && e.target.matches?.('input,select,textarea'))) return;
-    for (const id of ['modal-how', 'modal-settings', 'modal-characters', 'modal-leaderboard', 'modal-persona']) {
-      if ($(id)?.classList.contains('open')) { $(id).classList.remove('open'); return; }
+    for (const id of ['modal-how', 'modal-settings', 'modal-characters', 'modal-leaderboard', 'modal-persona', 'modal-story', 'modal-shop']) {
+      if ($(id)?.classList.contains('open')) {
+        if (id === 'modal-shop' && coopShopCtx) return;
+        $(id).classList.remove('open');
+        return;
+      }
     }
+    if ($('modal-meeting')?.classList.contains('open')) return;
     if (state.screen === 'playing') setScreen('paused');
     else if (state.screen === 'paused' || state.screen === 'photo' || state.screen === 'map') setScreen('playing');
     return;
@@ -1049,15 +1179,27 @@ window.addEventListener('keydown', (e) => {
       showToast(`${t.cameraLabel}: ${t.camNames[state.cameraMode]}`);
       $('pause-cam-btn').textContent = `${t.cameraLabel}: ${t.camNames[state.cameraMode]}`;
     } else if (k === 'e') {
+      if (multiplayer.isInfiltrator && multiplayer.interactInfiltrator()) return;
       activateFury();
-    } else if (k === 'x' && campaign.active) {
-      campaign.togglePretend();
-    } else if (k === 'control' && campaign.active) {
-      campaign.setCrouching(true);
+    } else if (k === 'x') {
+      if (multiplayer.isInfiltrator || multiplayer.isCoopShift) multiplayer.togglePretend();
+      else if (campaign.active) campaign.togglePretend();
+    } else if (k === 'b' && multiplayer.isInfiltrator) {
+      multiplayer.callMeeting();
+    } else if (k === 'q' && multiplayer.isInfiltrator && multiplayer.isSaboteur) {
+      multiplayer.toggleHideWeapon();
+    } else if (k === 'h') {
+      if (multiplayer.isInfiltrator && multiplayer.isSaboteur) multiplayer.triggerSabotage('co2');
+      else if (!multiplayer.active) openStoryModal();
+    } else if (k === 'control') {
+      if (multiplayer.isCoopShift) multiplayer.setCrouch(true);
+      else if (campaign.active) campaign.setCrouching(true);
     } else if (k === 't') {
       sound.unlock();
       pickupOrThrow();
-    } else if (k === 'g' && state.mode === 'free') {
+    } else if (k === 'g') {
+      if (multiplayer.isInfiltrator && multiplayer.isSaboteur) return multiplayer.triggerSabotage('lights');
+      if (state.mode !== 'free') return;
       if (multiplayer.active) return multiplayer.drop();
       const drop = spawnSupplyDrop(state.seed);
       destruction.addProps(drop);
@@ -1078,8 +1220,9 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
   keys.delete(k);
-  if (k === 'control' && campaign.active) {
-    campaign.setCrouching(false);
+  if (k === 'control') {
+    if (multiplayer.isCoopShift) multiplayer.setCrouch(false);
+    else if (campaign.active) campaign.setCrouching(false);
   }
   if (k === ' ' && state.screen === 'playing' && weapons.isCharging()) {
     performReleaseAttack();
@@ -1421,7 +1564,202 @@ $('inv-again-btn').addEventListener('click', () => {
 $('inv-home-btn').addEventListener('click', leaveGame);
 
 $('boss-pretend-btn')?.addEventListener('click', () => {
-  if (campaign.active) campaign.togglePretend();
+  if (multiplayer.isCoopShift) multiplayer.togglePretend();
+  else if (campaign.active) campaign.togglePretend();
+});
+
+function renderStoryModal() {
+  const t = COPY[state.lang];
+  const isEn = state.lang === 'en';
+  storyState = loadStoryState();
+  $('story-title').textContent = t.storyTitle;
+  const content = $('story-content');
+  if (!content) return;
+  const tabs = $('story-tabs')?.querySelectorAll('button[data-story-tab]');
+  if (tabs) {
+    const labels = { slack: t.storyTabSlack, usb: t.storyTabUsb, endings: t.storyTabEndings };
+    tabs.forEach((b) => {
+      b.textContent = labels[b.dataset.storyTab] || b.textContent;
+      b.classList.toggle('active', b.dataset.storyTab === activeStoryTab);
+    });
+  }
+
+  if (activeStoryTab === 'slack') {
+    const prog = loadCampaignProgress();
+    content.innerHTML = STORY_CHAPTERS.map((ch) => {
+      const unlocked = ch.levelId <= Math.max(1, prog.unlockedLevel) || ch.levelId === state.campaignLevel;
+      const msgs = ch.slackThread.map((m) =>
+        `<div class="slack-msg"><strong>${m.sender}</strong><small>${m.time}</small><div>${isEn ? m.textEn : m.textEs}</div></div>`,
+      ).join('');
+      return `<article class="slack-chapter"${unlocked ? '' : ' style="opacity:0.7"'}>
+        <div class="slack-chapter-head"><strong>${isEn ? ch.dayTagEn : ch.dayTagEs} · ${isEn ? ch.floorLabelEn : ch.floorLabelEs}</strong><span class="slack-channel">${ch.channel}</span></div>
+        <div style="font-size:12px;margin-bottom:4px"><em>${isEn ? ch.headlineEn : ch.headlineEs}</em></div>
+        ${msgs}
+      </article>`;
+    }).join('');
+  } else if (activeStoryTab === 'usb') {
+    const found = new Set(storyState.collectedUsbs || []);
+    content.innerHTML = STORY_CHAPTERS.map((ch) => {
+      const ok = found.has(ch.loreUsb.id);
+      return `<div class="usb-card ${ok ? 'collected' : 'locked'}">
+        <strong>${ok ? '✓ ' : '🔒 '}${isEn ? ch.loreUsb.titleEn : ch.loreUsb.titleEs} (${isEn ? ch.dayTagEn : ch.dayTagEs})</strong>
+        <p>${ok ? (isEn ? ch.loreUsb.snippetEn : ch.loreUsb.snippetEs) : (isEn ? 'Smash the cyan-ringed prop on this floor and pick up the USB.' : 'Rompe el objeto marcado con anillo cian en este piso y recoge el USB.')}</p>
+      </div>`;
+    }).join('');
+  } else {
+    const unlocked = new Set(storyState.unlockedEndings || []);
+    const catalog = [
+      { id: 'day_clear', es: 'Día Superado', en: 'Day Cleared', descEs: 'Cumple la cuota diaria y sal por la puerta.', descEn: 'Meet the daily quota and extract.' },
+      { id: 'fired', es: 'Despedido', en: 'Fired', descEs: 'Recibe 3 avisos del Jefe o agota el reloj de alarma.', descEn: 'Hit 3 strikes or run out of alarm time.' },
+      { id: 'resignation', es: 'Renuncia Épica', en: 'Epic Resignation', descEs: 'Completa los 5 días laborales de CORP.OS.', descEn: 'Complete all 5 workdays at CORP.OS.' },
+      { id: 'whistleblower', es: 'Filtración Total (Secreto)', en: 'Full Whistleblower (Secret)', descEs: 'Termina el Día 5 con los 5 expedientes USB recuperados.', descEn: 'Finish Day 5 with all 5 USB dossiers collected.' },
+    ];
+    content.innerHTML = catalog.map((item) => {
+      const ok = unlocked.has(item.id);
+      return `<div class="ending-card ${ok ? 'collected' : 'locked'}">
+        <strong>${ok ? '★ ' : '○ '}${isEn ? item.en : item.es}</strong>
+        <p>${isEn ? item.descEn : item.descEs}</p>
+      </div>`;
+    }).join('');
+  }
+}
+
+function openStoryModal() {
+  if (state.screen === 'playing') setScreen('paused');
+  renderStoryModal();
+  $('modal-story')?.classList.add('open');
+}
+
+function renderShopModal() {
+  const t = COPY[state.lang];
+  const isEn = state.lang === 'en';
+  const online = Boolean(coopShopCtx);
+  const wallet = online ? coopShopCtx.wallet : (storyState.wallet || 0);
+  const owned = new Set(online ? (coopShopCtx.ownedUpgrades || []) : (storyState.ownedUpgrades || []));
+
+  $('shop-title').textContent = online ? (isEn ? 'Team Black Market' : 'Mercado Negro del Equipo') : t.shopTitle;
+  $('shop-wallet-label').textContent = t.shopWalletLabel;
+  $('shop-wallet-amount').textContent = `$${Math.round(wallet).toLocaleString()}`;
+  $('shop-done-btn').textContent = t.done;
+
+  const opSection = $('shop-operator-section');
+  const opPicker = $('shop-op-picker');
+  const opBio = $('shop-op-bio');
+  if (opSection && opPicker && opBio) {
+    opSection.hidden = online;
+    if (!online) {
+      opPicker.replaceChildren(...OPERATORS.map((op) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `shop-op-btn${selectedOperator === op.id ? ' active' : ''}`;
+        const prof = getOperatorProfile(op.id);
+        b.innerHTML = `<span>${op.name}</span><small style="opacity:0.75;font-weight:400">${isEn ? prof.roleEn.split(' ')[0] : prof.roleEs.split(' ')[0]}</small>`;
+        b.onclick = () => {
+          selectedOperator = op.id;
+          try { localStorage.setItem('smash_rm_operator', op.id); } catch {}
+          campaign.setLoadout({ operatorId: selectedOperator, ownedUpgrades: storyState.ownedUpgrades || [] });
+          renderShopModal();
+          renderChips();
+        };
+        return b;
+      }));
+      const prof = getOperatorProfile(selectedOperator);
+      opBio.textContent = `${isEn ? prof.roleEn : prof.roleEs} — ${isEn ? prof.passiveNameEn : prof.passiveNameEs}: ${isEn ? prof.passiveDescEn : prof.passiveDescEs}`;
+    }
+  }
+
+  const grid = $('shop-grid');
+  if (grid) {
+    grid.replaceChildren(...SHOP_UPGRADES.map((up) => {
+      const has = owned.has(up.id);
+      const can = !has && wallet >= up.cost;
+      const card = document.createElement('div');
+      card.className = `shop-item${has ? ' owned' : ''}`;
+      card.innerHTML = `<div><h4>${isEn ? up.nameEn : up.nameEs}</h4><p>${isEn ? up.descEn : up.descEs}</p></div>`;
+      const foot = document.createElement('div');
+      foot.className = 'shop-item-foot';
+      const cost = document.createElement('span');
+      cost.className = 'shop-cost';
+      cost.textContent = `$${up.cost.toLocaleString()}`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = has ? 'btn-outline' : 'btn-primary';
+      btn.disabled = has || !can;
+      btn.style.padding = '5px 10px';
+      btn.style.fontSize = '12px';
+      btn.textContent = has ? t.shopOwned : can ? t.shopBuy : t.shopNoFunds;
+      btn.onclick = () => {
+        if (online) {
+          coopShopCtx.onBuy(up.id);
+          sound.playPurchase?.();
+          return;
+        }
+        const res = buyUpgrade(storyState.wallet || 0, storyState.ownedUpgrades || [], up.id);
+        if (!res.ok) return;
+        storyState = { ...storyState, wallet: res.wallet, ownedUpgrades: res.ownedUpgrades };
+        saveStoryState(storyState);
+        campaign.setLoadout({ operatorId: selectedOperator, ownedUpgrades: storyState.ownedUpgrades });
+        sound.playPurchase?.();
+        renderShopModal();
+        renderChips();
+      };
+      foot.append(cost, btn);
+      card.append(foot);
+      return card;
+    }));
+  }
+
+  const nextBtn = $('shop-next-day-btn');
+  const closeBtn = $('shop-close-btn');
+  const doneBtn = $('shop-done-btn');
+  const statusEl = $('shop-status');
+  if (online) {
+    if (nextBtn) {
+      nextBtn.hidden = !coopShopCtx.isHost;
+      nextBtn.textContent = `${t.shopNextDay} (${(coopShopCtx.day || 1) + 1})`;
+    }
+    if (closeBtn) closeBtn.hidden = true;
+    if (doneBtn) doneBtn.hidden = true;
+    if (statusEl) {
+      statusEl.hidden = coopShopCtx.isHost;
+      statusEl.textContent = t.shopWaitingHost;
+    }
+  } else {
+    if (nextBtn) nextBtn.hidden = true;
+    if (closeBtn) closeBtn.hidden = false;
+    if (doneBtn) doneBtn.hidden = false;
+    if (statusEl) statusEl.hidden = true;
+  }
+}
+
+function openShopModal(onlineCtx = null) {
+  coopShopCtx = onlineCtx;
+  if (!onlineCtx) {
+    storyState = loadStoryState();
+    if (state.screen === 'playing') setScreen('paused');
+  }
+  renderShopModal();
+  $('modal-shop')?.classList.add('open');
+}
+
+function closeCoopShop() {
+  if (!coopShopCtx) return;
+  coopShopCtx = null;
+  $('modal-shop')?.classList.remove('open');
+}
+
+$('open-story-btn')?.addEventListener('click', openStoryModal);
+$('pause-story-btn')?.addEventListener('click', openStoryModal);
+$('open-shop-btn')?.addEventListener('click', () => openShopModal(null));
+$('open-operator-btn')?.addEventListener('click', () => openShopModal(null));
+$('pause-shop-btn')?.addEventListener('click', () => openShopModal(null));
+$('inv-shop-btn')?.addEventListener('click', () => openShopModal(null));
+$('shop-next-day-btn')?.addEventListener('click', () => { coopShopCtx?.onNextDay?.(); });
+$('story-tabs')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-story-tab]');
+  if (!btn) return;
+  activeStoryTab = btn.dataset.storyTab;
+  renderStoryModal();
 });
 
 async function refreshLeaderboardModal() {
@@ -1743,11 +2081,14 @@ document.querySelectorAll('[data-close]').forEach((btn) => {
     $(btn.getAttribute('data-close')).classList.remove('open');
   });
 });
-['modal-how', 'modal-settings', 'modal-characters'].forEach((id) => {
+['modal-how', 'modal-settings', 'modal-characters', 'modal-story', 'modal-leaderboard', 'modal-persona'].forEach((id) => {
   const el = $(id);
-  el.addEventListener('click', (e) => {
+  el?.addEventListener('click', (e) => {
     if (e.target === el) el.classList.remove('open');
   });
+});
+$('modal-shop')?.addEventListener('click', (e) => {
+  if (e.target === $('modal-shop') && !coopShopCtx) $('modal-shop').classList.remove('open');
 });
 
 // Resize handling
@@ -1879,10 +2220,11 @@ function loop(now) {
     }
 
     let speed = 0;
+    const opSpeedMult = !multiplayer.active && campaign.active ? (campaign.getActiveModifiers().speedMult || 1) : 1;
     if (usingKeyMove) {
-      speed = (keys.has('shift') ? 8.8 : 6.0) * (state.furyActive ? 1.25 : 1.0);
+      speed = (keys.has('shift') ? 8.8 : 6.0) * (state.furyActive ? 1.25 : 1.0) * opSpeedMult;
     } else if (joyMag > 0) {
-      speed = (joyMag > 0.85 ? 8.4 : 6.4) * joyMag * (state.furyActive ? 1.25 : 1.0);
+      speed = (joyMag > 0.85 ? 8.4 : 6.4) * joyMag * (state.furyActive ? 1.25 : 1.0) * opSpeedMult;
     }
 
     if (multiplayer.active && !multiplayer.ready()) speed = 0;
@@ -1976,12 +2318,40 @@ function loop(now) {
       });
       if (cSnap) {
         state.timeRemaining = cSnap.timeRemainingSec;
+        const escAlarm = Boolean(cSnap.escape?.active && cSnap.escape?.alarmOnQuota);
+        const vig = $('alarm-vignette');
+        if (vig) vig.classList.toggle('alarm', escAlarm);
+        if (escAlarm) {
+          soloAlarmSirenTimer += dt;
+          if (soloAlarmSirenTimer >= 2.2) {
+            soloAlarmSirenTimer = 0;
+            sound.playAlarmSiren?.();
+          }
+        } else {
+          soloAlarmSirenTimer = 0;
+        }
         if (now - lastBossHudAt > 120) {
           lastBossHudAt = now;
           const bHud = $('boss-hud');
           if (bHud) {
             bHud.hidden = false;
             $('boss-lvl-title').textContent = cSnap.level.name[state.lang];
+            const dayTag = $('boss-day-tag');
+            if (dayTag) dayTag.textContent = cSnap.dayTag || '';
+            const escBanner = $('boss-escape-banner');
+            if (escBanner) {
+              if (cSnap.escape?.active) {
+                escBanner.hidden = false;
+                escBanner.classList.toggle('open', !cSnap.escape.alarmOnQuota);
+                const tCopy = COPY[state.lang];
+                const dist = cSnap.escape.exitDist != null ? ` (${Math.round(cSnap.escape.exitDist)}m)` : '';
+                escBanner.textContent = cSnap.escape.alarmOnQuota
+                  ? `${tCopy.escapeBanner} · ${Math.ceil(cSnap.escape.remainingSec || 0)}s${dist}`
+                  : `${tCopy.escapeOpenBanner}${dist}`;
+              } else {
+                escBanner.hidden = true;
+              }
+            }
             const strikesEl = $('boss-strikes');
             strikesEl.textContent = `⚠ ${cSnap.strikes}/${cSnap.maxStrikes}`;
             strikesEl.classList.toggle('danger', cSnap.strikes >= cSnap.maxStrikes - 1);
@@ -1994,11 +2364,44 @@ function loop(now) {
             badge.textContent = stateLabels[bState] || bState.toUpperCase();
             badge.className = `boss-badge${bState === 'chasing' ? ' alert' : (bState === 'investigating' || bState === 'entering') ? ' warn' : bState === 'scared' ? ' scared' : ''}`;
             $('boss-noise-fill').style.width = `${Math.min(100, Math.round(cSnap.noise || 0))}%`;
+            const radarEl = $('boss-radar');
+            if (radarEl) {
+              if (cSnap.radar && (cSnap.radar.boss || cSnap.radar.camera)) {
+                radarEl.hidden = false;
+                const tCopy = COPY[state.lang];
+                const parts = [];
+                if (cSnap.radar.boss) parts.push(`${tCopy.radarBoss}: ${Math.round(cSnap.radar.boss.dist)}m`);
+                if (cSnap.radar.camera) parts.push(`${tCopy.radarCam}: ${Math.round(cSnap.radar.camera.dist)}m`);
+                radarEl.textContent = `RADAR · ${parts.join(' | ')}`;
+              } else {
+                radarEl.hidden = true;
+              }
+            }
             const objList = $('boss-objectives');
             if (objList) {
               objList.innerHTML = cSnap.objectives
                 .map((o) => `<li class="${o.completed ? 'done' : o.failed ? 'failed' : ''}">${o.completed ? '✓' : o.failed ? '✕' : '•'} ${o.label}</li>`)
                 .join('');
+            }
+            const mischiefList = $('boss-mischief');
+            if (mischiefList) {
+              mischiefList.innerHTML = (cSnap.mischiefTasks || [])
+                .map((m) => `<li class="${m.completed ? 'done' : ''}">${m.completed ? '☑' : '☐'} ${m.label}</li>`)
+                .join('');
+            }
+            const usbEl = $('boss-usb-status');
+            if (usbEl) {
+              if (cSnap.usbInfo?.usb) {
+                usbEl.hidden = false;
+                const tCopy = COPY[state.lang];
+                usbEl.textContent = cSnap.usbCollected
+                  ? `✓ ${tCopy.usbFound}`
+                  : cSnap.usbDropped
+                    ? `◆ ${tCopy.usbDropped}`
+                    : `◇ ${tCopy.usbPending}`;
+              } else {
+                usbEl.hidden = true;
+              }
             }
             const pBtn = $('boss-pretend-btn');
             if (pBtn) {

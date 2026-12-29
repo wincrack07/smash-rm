@@ -14,9 +14,38 @@ export function createSimulation(events = {}) {
   function addProps(bodies) {
     for (const p of bodies) {
       p.id = props.length + 1;
+      if (!p.initialPosition) {
+        Object.defineProperty(p, 'initialPosition', {
+          value: p.position.clone(), writable: true, configurable: true, enumerable: false,
+        });
+      }
+      if (!p.initialRotation) {
+        Object.defineProperty(p, 'initialRotation', {
+          value: p.rotation.clone(), writable: true, configurable: true, enumerable: false,
+        });
+      }
       props.push(p);
       events.add?.(p);
     }
+  }
+
+  function restoreProp(propId) {
+    const p = props.find((item) => item.id === propId);
+    if (!p) return null;
+    p.destroyed = false;
+    p.hp = p.maxHp;
+    p.hissing = false;
+    p.hissTimer = 0;
+    p.heldBy = null;
+    p.grounded = true;
+    p.thrown = false;
+    p.vel.set(0, 0, 0);
+    p.angVel.set(0, 0, 0);
+    if (p.initialPosition) p.position.copy(p.initialPosition);
+    if (p.initialRotation) p.rotation.copy(p.initialRotation);
+    if (events.restore) events.restore(p);
+    else events.add?.(p);
+    return p;
   }
 
   function loadProps(bodies) {
@@ -61,11 +90,23 @@ export function createSimulation(events = {}) {
 
   function damageProp(p, damage, point, direction, opts = {}) {
     if (p.destroyed || p.heldBy) return false;
-    p.owner = opts.owner ?? p.owner;
+    const owner = opts.owner ?? p.owner;
+    if (opts.canDamage && !opts.canDamage(p)) return false;
+    if (events.canDamage && !events.canDamage(p, owner)) return false;
+    p.owner = owner;
+    let finalDamage = damage;
+    if (p.armored && !p.armorBroken) {
+      if (opts.isCrit || opts.weaponId === 'sledge' || opts.armorBreakNoCharge || opts.detonate) {
+        p.armorBroken = true;
+        finalDamage = damage * (opts.armorDamageMult ?? 1);
+      } else {
+        finalDamage = Math.max(1, Math.round(damage * (p.armorResistance ?? 0.25)));
+      }
+    }
     const dir = direction.clone().normalize();
-    p.hp = Math.max(0, p.hp - damage);
+    p.hp = Math.max(0, p.hp - finalDamage);
     if (!p.hanging && !p.wallMounted && p.mass < 30 && !opts.floor) {
-      const kick = Math.min(7.5, damage / Math.max(6, p.mass) * 2.4);
+      const kick = Math.min(7.5, finalDamage / Math.max(6, p.mass) * 2.4);
       p.vel.addScaledVector(dir, kick);
       p.vel.y = Math.max(p.vel.y, 1.35 + Math.random() * 1.1);
       p.angVel.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
@@ -102,6 +143,7 @@ export function createSimulation(events = {}) {
     const center = new Vector3();
     for (const p of props) {
       if (p.destroyed || p.heldBy) continue;
+      if (events.canDamage && !events.canDamage(p, source.owner)) continue;
       getPropCenter(p, center);
       const dist = center.distanceTo(origin);
       if (dist <= 4.2 && dist > 0.01) {
@@ -132,34 +174,47 @@ export function createSimulation(events = {}) {
     return best;
   }
 
-  function strike(ray, origin, spec, charge, fury, owner = 'local') {
+  function strike(ray, origin, spec, charge, fury, owner = 'local', strikeOpts = {}) {
     const crit = charge >= 0.62;
     const mult = fury ? 2 : 1;
+    const reach = spec.reach + (strikeOpts.reachBonus ?? 0);
     const base = spec.damage * (1 + charge * (spec.chargeMult - 1)) * mult;
-    const direct = raycastProps(ray, spec.reach + 1.15);
-    let hit = Boolean(direct), killed = false;
-    if (direct) {
+    const direct = raycastProps(ray, reach + 1.15);
+    const dmgOpts = {
+      owner,
+      weaponId: spec.id,
+      canDamage: strikeOpts.canDamage,
+      armorBreakNoCharge: strikeOpts.armorBreakNoCharge,
+      armorDamageMult: strikeOpts.armorDamageMult,
+    };
+    const directAllowed = Boolean(direct) &&
+      (!strikeOpts.canDamage || strikeOpts.canDamage(direct.prop)) &&
+      (!events.canDamage || events.canDamage(direct.prop, owner));
+    let hit = directAllowed, killed = false;
+    if (directAllowed) {
       const bonus = direct.prop.material === 'glass' ? spec.glassBonus : 1;
       killed = damageProp(direct.prop, base * bonus, direct.point, ray.direction, {
-        owner, isCrit: crit || bonus > 1.5,
+        ...dmgOpts, isCrit: crit || bonus > 1.5,
       });
     }
     const offset = new Vector3();
-    function sweep(from, dir, reach, arc, dmg, chain) {
+    function sweep(from, dir, maxReach, arc, dmg, chain) {
       for (const p of props) {
         if (p.destroyed || p.heldBy) continue;
+        if (strikeOpts.canDamage && !strikeOpts.canDamage(p)) continue;
+        if (events.canDamage && !events.canDamage(p, owner)) continue;
         getPropCenter(p, center);
         offset.subVectors(center, from);
         const dist = offset.length();
-        if (dist > reach + Math.max(p.halfExtents.x, p.halfExtents.z) * 0.75) continue;
+        if (dist > maxReach + Math.max(p.halfExtents.x, p.halfExtents.z) * 0.75) continue;
         if (dist < 1.15 || offset.normalize().dot(dir) >= arc) {
           hit = true;
-          if (damageProp(p, dmg, center, dir, { owner, isCrit: crit, isChain: chain })) killed = true;
+          if (damageProp(p, dmg, center, dir, { ...dmgOpts, isCrit: crit, isChain: chain })) killed = true;
         }
       }
     }
-    sweep(origin, ray.direction, spec.reach, spec.arcDot, base * 0.85, !!direct);
-    if (spec.shockwave && direct) sweep(direct.point, SHOCK, spec.shockwave, -1, 32 * mult, true);
+    sweep(origin, ray.direction, reach, spec.arcDot, base * 0.85, directAllowed);
+    if (spec.shockwave && directAllowed) sweep(direct.point, SHOCK, spec.shockwave, -1, 32 * mult, true);
     return { hit, killed };
   }
 
@@ -323,7 +378,7 @@ export function createSimulation(events = {}) {
   }
 
   return {
-    props, projectiles, loadProps, addProps, getStats, getPropCenter, raycastProps, strike,
+    props, projectiles, loadProps, addProps, restoreProp, getStats, getPropCenter, raycastProps, strike,
     pickupOrThrow, getHeldProp, release, moveHeld, update, moving,
   };
 }

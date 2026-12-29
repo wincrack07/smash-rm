@@ -67,6 +67,14 @@
           <button id="landing-chars-btn" type="button" class="chip chars-chip">Colegas (5)</button>
         </div>
         <div id="level-chips" class="chip-row level-chips" hidden></div>
+        <div id="story-strip" class="story-strip" hidden>
+          <p id="story-teaser" class="story-teaser"></p>
+          <div class="chip-row">
+            <button id="open-story-btn" type="button" class="chip story-btn">Historia &amp; Expedientes</button>
+            <button id="open-shop-btn" type="button" class="chip shop-btn">Mercado Negro</button>
+            <button id="open-operator-btn" type="button" class="chip op-chip">Operador: Volt</button>
+          </div>
+        </div>
       </div>
 
       <section class="online-actions" aria-labelledby="mp-label">
@@ -113,9 +121,11 @@
         <button id="room-close" class="modal-close" type="button" aria-label="Cerrar">×</button>
       </div>
       <form id="room-form" autocomplete="off">
-        <div id="room-rules" class="rule-switch">
+        <div id="room-rules" class="rule-switch rule-switch-4">
           <button type="button" id="rule-duel" data-mp="duel" aria-pressed="true">Duelo</button>
           <button type="button" id="rule-coop" data-mp="coop" aria-pressed="false">Cooperativo</button>
+          <button type="button" id="rule-infiltrator" data-mp="infiltrator" aria-pressed="false">El Infiltrado</button>
+          <button type="button" id="rule-coop-shift" data-mp="coopShift" aria-pressed="false">Semana Co-op</button>
         </div>
         <p class="room-context" id="room-config"></p>
         <p id="rule-detail" class="room-note"></p>
@@ -128,6 +138,7 @@
         <fieldset class="operator-field">
           <legend data-mp="choose">Elige tu personaje</legend>
           <div class="operator-picker" id="operator-picker"></div>
+          <p id="operator-passive-hint" class="room-note operator-passive-hint"></p>
         </fieldset>
         <p id="room-error" role="alert" hidden></p>
         <button type="submit" class="btn-primary" id="room-submit"></button>
@@ -164,6 +175,14 @@
 
   <!-- Active Gameplay DOM Overlay -->
   <div id="game-ui">
+    <div id="alarm-vignette" aria-hidden="true"></div>
+    <div id="intercom-feed" class="intercom-feed" role="status" aria-live="polite" hidden>
+      <div class="intercom-head">
+        <strong id="intercom-sender">RRHH</strong>
+        <span id="intercom-channel">#intercom</span>
+      </div>
+      <p id="intercom-text"></p>
+    </div>
     <div class="race-buttons">
       <button id="hud-chars-btn" class="glass-icon-btn" title="Nombres (C)">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -206,9 +225,13 @@
     </div>
     <div id="boss-hud" class="boss-hud" hidden>
       <div class="boss-hud-row">
-        <strong id="boss-lvl-title">Nivel 1</strong>
+        <span class="boss-title-wrap">
+          <strong id="boss-lvl-title">Nivel 1</strong>
+          <span id="boss-day-tag" class="boss-day-tag"></span>
+        </span>
         <span id="boss-strikes" class="boss-strikes">⚠ 0/3</span>
       </div>
+      <div id="boss-escape-banner" class="boss-escape-banner" hidden></div>
       <div class="boss-hud-row">
         <span id="boss-quota">Cuota: $0 / $2,500</span>
         <span id="boss-state-badge" class="boss-badge">AUSENTE</span>
@@ -217,8 +240,34 @@
         <span id="boss-noise-label" class="boss-noise-lbl">RUIDO</span>
         <div class="boss-noise-track"><i id="boss-noise-fill"></i></div>
       </div>
+      <div id="boss-radar" class="boss-radar" hidden></div>
       <ul id="boss-objectives" class="boss-objectives"></ul>
+      <ul id="boss-mischief" class="boss-mischief"></ul>
+      <div id="boss-usb-status" class="boss-usb-status" hidden></div>
       <button id="boss-pretend-btn" type="button" class="boss-pretend-btn" hidden>[X] Disimular trabajo</button>
+    </div>
+
+    <div id="infiltrator-hud" class="infiltrator-hud" hidden>
+      <div class="inf-head">
+        <span id="inf-role-badge" class="inf-role-badge">EMPLEADO</span>
+        <span id="inf-vip-count" class="inf-vip-count">VIP: 0/0</span>
+      </div>
+      <p id="inf-role-sub" class="inf-role-sub"></p>
+      <div id="inf-sabotage-banner" class="inf-sab-banner" hidden></div>
+      <div class="inf-progress-wrap">
+        <span id="inf-tasks-label">Tareas</span>
+        <div class="inf-progress-track"><i id="inf-tasks-fill"></i></div>
+        <strong id="inf-tasks-pct">0%</strong>
+      </div>
+      <ul id="inf-task-list" class="inf-task-list"></ul>
+      <div class="inf-actions">
+        <button id="inf-task-btn" type="button" class="inf-action-btn" hidden>[E] Tarea</button>
+        <button id="inf-report-btn" type="button" class="inf-action-btn warn" hidden>[B] Reportar</button>
+        <button id="inf-pretend-btn" type="button" class="inf-action-btn">[X] Disimular</button>
+        <button id="inf-sab-lights" type="button" class="inf-action-btn danger" hidden>[G] Cortar luz</button>
+        <button id="inf-sab-co2" type="button" class="inf-action-btn danger" hidden>[H] Fuga CO₂</button>
+        <button id="inf-hide-weapon" type="button" class="inf-action-btn" hidden>[Q] Ocultar arma</button>
+      </div>
     </div>
 
     <div id="weapon-dock" class="weapon-dock"></div>
@@ -377,7 +426,9 @@
         <button id="pause-restart-btn" class="btn-outline">Reiniciar</button>
       </div>
       <div class="pause-links">
-        <button id="pause-persona-btn" type="button">🎭 Tu personaje / Mi estrés</button>
+        <button id="pause-story-btn" type="button">Historia &amp; Expedientes (H)</button>
+        <button id="pause-shop-btn" type="button">Mercado Negro</button>
+        <button id="pause-persona-btn" type="button">Tu personaje / Mi estrés</button>
         <button id="pause-chars-btn" type="button">Nombres (C)</button>
         <button id="pause-crate-btn" type="button">Soltar caja (G)</button>
         <button id="pause-cam-btn" type="button">Cámara: 1ª Persona</button>
@@ -424,8 +475,17 @@
       <div class="key-row"><span id="inv-lbl-best">Récord guardado</span><strong id="inv-best">$0</strong></div>
       <div id="inv-global-row" class="key-row" hidden><span>Puntos globales</span><strong id="inv-global-xp">+0 XP</strong></div>
       <div id="inv-grade-row" class="key-row" hidden><span>Calificación</span><strong id="inv-grade">S</strong></div>
+      <div id="inv-story-ending" class="inv-story-ending" hidden>
+        <div class="inv-ending-head">
+          <strong id="inv-ending-title"></strong>
+          <span id="inv-ending-badge" class="record-badge"></span>
+        </div>
+        <p id="inv-ending-body"></p>
+        <small id="inv-ending-meta"></small>
+      </div>
       <p class="room-note" id="replay-note" data-mp="replayNote" hidden></p>
       <div class="modal-actions">
+        <button id="inv-shop-btn" class="btn-outline" hidden>Mercado Negro</button>
         <button id="inv-next-btn" class="btn-lime" hidden>Siguiente nivel →</button>
         <button id="inv-again-btn" class="btn-primary">Destrozar otra vez</button>
         <button id="inv-home-btn" class="btn-outline">Otro cuarto</button>
@@ -519,6 +579,77 @@
 
       <div class="modal-actions">
         <button id="persona-save-btn" type="button" class="btn-primary">Guardar cambios →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Story & Dossier Modal (Slack briefings, Lore USBs, Endings) -->
+  <div id="modal-story" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="story-title">
+    <div class="modal-card story-card">
+      <div class="modal-head">
+        <h3 id="story-title">Archivo CORP.OS · Historia</h3>
+        <button class="modal-close" data-close="modal-story">×</button>
+      </div>
+      <div class="lb-tabs" id="story-tabs">
+        <button type="button" class="chip active" data-story-tab="slack">Slack</button>
+        <button type="button" class="chip" data-story-tab="usb">Expedientes USB</button>
+        <button type="button" class="chip" data-story-tab="endings">Finales</button>
+      </div>
+      <div id="story-content" class="story-content"></div>
+      <div class="modal-actions">
+        <button class="btn-primary" data-close="modal-story">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Black Market Office Shop & Operator Modal -->
+  <div id="modal-shop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+    <div class="modal-card shop-card">
+      <div class="modal-head">
+        <h3 id="shop-title">Mercado Negro de Oficina</h3>
+        <button class="modal-close" id="shop-close-btn" data-close="modal-shop">×</button>
+      </div>
+      <div class="shop-wallet-bar">
+        <span id="shop-wallet-label">Presupuesto</span>
+        <strong id="shop-wallet-amount">$0</strong>
+      </div>
+      <div id="shop-operator-section" class="shop-op-section">
+        <div id="shop-op-picker" class="shop-op-picker"></div>
+        <p id="shop-op-bio" class="modal-note shop-op-bio"></p>
+      </div>
+      <div id="shop-grid" class="shop-grid"></div>
+      <p id="shop-status" class="modal-note" hidden></p>
+      <div class="modal-actions">
+        <button id="shop-next-day-btn" type="button" class="btn-lime" hidden>Siguiente Día →</button>
+        <button id="shop-done-btn" type="button" class="btn-primary" data-close="modal-shop">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Infiltrator Emergency Meeting Modal -->
+  <div id="modal-meeting" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="meeting-title">
+    <div class="modal-card meeting-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="meeting-title">Junta de RRHH</h3>
+          <p id="meeting-subtitle" class="meeting-sub"></p>
+        </div>
+        <strong id="meeting-timer" class="meeting-timer">35s</strong>
+      </div>
+      <div id="meeting-result-banner" class="meeting-result" hidden></div>
+      <div class="meeting-body">
+        <div class="meeting-votes">
+          <ul id="meeting-roster" class="meeting-roster"></ul>
+          <button id="meeting-skip-btn" type="button" class="btn-outline meeting-skip-btn">Saltar voto</button>
+        </div>
+        <div class="meeting-chat-col">
+          <ul id="meeting-chat-log" class="meeting-chat-log" aria-live="polite"></ul>
+          <div id="meeting-quick-chats" class="meeting-quick-chats"></div>
+          <form id="meeting-chat-form" class="meeting-chat-form" autocomplete="off">
+            <input id="meeting-chat-input" type="text" maxlength="120" placeholder="Escribe un mensaje…" />
+            <button id="meeting-chat-send" type="submit" class="btn-primary">Enviar</button>
+          </form>
+        </div>
       </div>
     </div>
   </div>

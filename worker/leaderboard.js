@@ -23,6 +23,8 @@ export const SCORE_LIMITS = Object.freeze({
   daily: 120000,
   coop: 200000,
   duel: 80000,
+  infiltrator: 120000,
+  coop_shift: 220000,
   maxKos: 25,
   maxLevel: 20,
   maxPointsPerRun: 50000,
@@ -342,7 +344,7 @@ export class GlobalLeaderboardDO {
         };
       }
       await this.storage.put(DAILY_PREFIX + dateKey, dailyBoard);
-    } else if (mode === 'coop') {
+    } else if (mode === 'coop' || mode === 'coop_shift') {
       profile.stats.coopRuns += 1;
       if (body.completed) profile.stats.coopClears += 1;
       profile.stats.coopBest = Math.max(profile.stats.coopBest, cappedScore);

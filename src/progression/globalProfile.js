@@ -7,7 +7,7 @@ export const RECOVERY_CODE_PREFIX = 'SMASH';
 export const PROFILE_SCHEMA_VERSION = 1;
 export const MAX_NICKNAME_LENGTH = 20;
 
-export const VALID_MODES = Object.freeze(['solo', 'campaign', 'daily', 'coop', 'duel']);
+export const VALID_MODES = Object.freeze(['solo', 'campaign', 'daily', 'coop', 'duel', 'infiltrator', 'coop_shift']);
 
 export const XP_MULTIPLIERS = Object.freeze({
   stealth: 1.5,
@@ -26,6 +26,8 @@ export const MODE_SCORE_RATES = Object.freeze({
   daily: 0.3,
   coop: 0.25,
   duel: 0.15,
+  infiltrator: 0.2,
+  coop_shift: 0.28,
 });
 
 export const MODE_COMPLETION_BONUSES = Object.freeze({
@@ -34,6 +36,8 @@ export const MODE_COMPLETION_BONUSES = Object.freeze({
   daily: 300,
   coop: 250,
   duel: 0,
+  infiltrator: 250,
+  coop_shift: 300,
 });
 
 export const OFFICE_RANKS = Object.freeze([

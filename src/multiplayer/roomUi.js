@@ -1,6 +1,7 @@
-import { COLORS, MAX_PLAYERS, MAX_DROPS, OPERATORS, KO_TARGET, rankPlayers, normalizeCode, validCode } from './protocol.js';
+import { COLORS, MAX_PLAYERS, MAX_DROPS, OPERATORS, KO_TARGET, rankPlayers, normalizeCode, validCode, resolveVariant } from './protocol.js';
 import { MP_COPY } from './copy.js';
 import { COPY, ROOM_PRESETS, GAME_MODES } from '../utils/i18n.js';
+import { getOperatorProfile } from '../gameplay/shopUpgrades.js';
 
 const $ = (id) => document.getElementById(id);
 const nameKey = 'smash_rm_nickname';
@@ -19,7 +20,7 @@ export function createRoomUi(state, handlers) {
   try { name.value = localStorage.getItem(nameKey) || ''; } catch {}
 
   let operator = OPERATORS[0].id;
-  let combat = true;
+  let variant = 'duel';
   try {
     const saved = localStorage.getItem('smash_rm_operator');
     if (OPERATORS.some((op) => op.id === saved)) operator = saved;
@@ -39,39 +40,61 @@ export function createRoomUi(state, handlers) {
     for (const tile of document.querySelectorAll('[data-operator]')) {
       tile.setAttribute('aria-pressed', String(tile.dataset.operator === id));
     }
+    const hint = $('operator-passive-hint');
+    if (hint) {
+      const prof = getOperatorProfile(id);
+      const isEn = state.lang === 'en';
+      hint.textContent = `${isEn ? prof.roleEn : prof.roleEs} · ${copy().passiveLabel}: ${isEn ? prof.passiveNameEn : prof.passiveNameEs} — ${isEn ? prof.passiveDescEn : prof.passiveDescEs}`;
+    }
   }
 
   for (const list of [$('operator-picker'), $('lobby-picker')]) {
     for (const op of OPERATORS) {
+      const prof = getOperatorProfile(op.id);
       const tile = document.createElement('button');
       tile.type = 'button';
       tile.dataset.operator = op.id;
+      tile.title = `${prof.passiveNameEs}: ${prof.passiveDescEs}`;
       tile.style.setProperty('--accent', op.color);
       tile.append(portrait(op.id), op.name);
       tile.onclick = () => {
         select(op.id);
         try { localStorage.setItem('smash_rm_operator', op.id); } catch {}
         if (room?.phase === 'lobby') handlers.change(op.id);
+        handlers.onOperatorChange?.(op.id);
       };
       list.append(tile);
     }
   }
   select(operator);
 
-  function objective(combat, mode) {
+  function objective(activeVariant, mode) {
     const t = copy();
-    if (!combat) return t.teamwork;
+    if (activeVariant === 'infiltrator') return t.infiltratorRule;
+    if (activeVariant === 'coop_shift') return t.coopShiftRule;
+    if (activeVariant === 'coop') return t.teamwork;
     return mode === 'timed60' ? t.timedDuel : mode === 'clear' ? t.clearDuel : t.race;
   }
 
-  function rules(active) {
-    combat = active;
-    $('rule-duel').setAttribute('aria-pressed', String(combat));
-    $('rule-coop').setAttribute('aria-pressed', String(!combat));
-    $('rule-detail').textContent = objective(combat, state.mode);
+  function variantLabel(activeVariant) {
+    const t = copy();
+    if (activeVariant === 'infiltrator') return t.infiltrator;
+    if (activeVariant === 'coop_shift') return t.coopShift;
+    return activeVariant === 'coop' ? t.coop : t.duel;
   }
-  $('rule-duel').onclick = () => rules(true);
-  $('rule-coop').onclick = () => rules(false);
+
+  function rules(nextVariant) {
+    variant = nextVariant;
+    $('rule-duel').setAttribute('aria-pressed', String(variant === 'duel'));
+    $('rule-coop').setAttribute('aria-pressed', String(variant === 'coop'));
+    $('rule-infiltrator').setAttribute('aria-pressed', String(variant === 'infiltrator'));
+    $('rule-coop-shift').setAttribute('aria-pressed', String(variant === 'coop_shift'));
+    $('rule-detail').textContent = objective(variant, state.mode);
+  }
+  $('rule-duel').onclick = () => rules('duel');
+  $('rule-coop').onclick = () => rules('coop');
+  $('rule-infiltrator').onclick = () => rules('infiltrator');
+  $('rule-coop-shift').onclick = () => rules('coop_shift');
 
   function context({ roomId, mode, seed }) {
     const field = state.lang === 'en' ? 'labelEn' : 'labelEs';
@@ -88,7 +111,8 @@ export function createRoomUi(state, handlers) {
     lobby.hidden = true;
     $('change-operator').open = false;
     $('room-rules').hidden = $('rule-detail').hidden = join;
-    rules(combat);
+    rules(variant);
+    select(operator);
     $('room-title').textContent = $('room-submit').textContent = join ? t.join : t.create;
     $('room-config').textContent = join ? t.invite : context({ ...state, seed: $('seed-input').value.trim().toUpperCase() });
     $('room-code-field').hidden = !join;
@@ -205,9 +229,10 @@ export function createRoomUi(state, handlers) {
       $('room-code').title = t.copy;
       const me = room.players.find((p) => p.id === self);
       if (me) select(me.operator);
-      const rule = room.combat ? t.duel : t.coop;
+      const activeVariant = resolveVariant(room);
+      const rule = variantLabel(activeVariant);
       $('lobby-config').textContent = rule + ' · ' + context(room);
-      $('lobby-rules').textContent = objective(room.combat, room.mode);
+      $('lobby-rules').textContent = objective(activeVariant, room.mode);
       $('lobby-count').textContent = count;
       $('lobby-start').hidden = !host;
       $('lobby-note').textContent = host ? t.share : t.waiting;
@@ -282,14 +307,21 @@ export function createRoomUi(state, handlers) {
     }
     $('room-error').hidden = true;
     try { localStorage.setItem(nameKey, name.value.trim()); } catch {}
+    const mode = ['free', 'timed60', 'clear'].includes(state.mode) ? state.mode : 'free';
+    const settings = {
+      roomId: variant === 'coop_shift' ? 'real_office' : state.roomId,
+      mode: variant === 'infiltrator' || variant === 'coop_shift' ? 'free' : mode,
+      seed: $('seed-input').value,
+      combat: variant === 'duel',
+    };
+    if (variant === 'infiltrator' || variant === 'coop_shift') {
+      settings.variant = variant;
+    }
     handlers.enter({
-      code: joining ? code.value : null, name: name.value.trim(), operator,
-      settings: {
-        roomId: state.roomId,
-        mode: ['free', 'timed60', 'clear'].includes(state.mode) ? state.mode : 'free',
-        seed: $('seed-input').value,
-        combat,
-      },
+      code: joining ? code.value : null,
+      name: name.value.trim(),
+      operator,
+      settings,
     });
   };
 

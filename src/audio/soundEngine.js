@@ -6,6 +6,7 @@ export function createSoundEngine() {
   let musicTimer = null;
   let musicStep = 0;
   let currentCombo = 0;
+  let lastAlarmTime = -1;
 
   function ensureContext() {
     if (!ctx) {
@@ -229,6 +230,119 @@ export function createSoundEngine() {
     }, 130);
   }
 
+  function playIntercomBeep() {
+    if (!soundEnabled) return;
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime;
+    const notes = [880, 1175];
+    notes.forEach((freq, i) => {
+      const start = now + i * 0.085;
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq, start);
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.09, start + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.08);
+      o.connect(g).connect(c.destination);
+      o.start(start);
+      o.stop(start + 0.09);
+    });
+  }
+
+  function playAlarmSiren() {
+    if (!soundEnabled) return;
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime;
+    if (lastAlarmTime >= 0 && now - lastAlarmTime < 0.6) return;
+    lastAlarmTime = now;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(660, now);
+    o.frequency.linearRampToValueAtTime(920, now + 0.08);
+    o.frequency.linearRampToValueAtTime(660, now + 0.16);
+    o.frequency.linearRampToValueAtTime(920, now + 0.24);
+    o.frequency.linearRampToValueAtTime(660, now + 0.32);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.075, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1100;
+    f.Q.value = 1.8;
+    o.connect(f).connect(g).connect(c.destination);
+    o.start(now);
+    o.stop(now + 0.36);
+  }
+
+  function playMeetingBell() {
+    if (!soundEnabled) return;
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime;
+    const partials = [
+      { freq: 1046, gain: 0.12, dur: 0.55 },
+      { freq: 1568, gain: 0.08, dur: 0.45 },
+      { freq: 2093, gain: 0.055, dur: 0.38 },
+    ];
+    for (const p of partials) {
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(p.freq, now);
+      g.gain.setValueAtTime(p.gain, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + p.dur);
+      o.connect(g).connect(c.destination);
+      o.start(now);
+      o.stop(now + p.dur + 0.02);
+    }
+  }
+
+  function playUsbPickup() {
+    if (!soundEnabled) return;
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime;
+    const notes = [523, 659, 1046];
+    notes.forEach((freq, i) => {
+      const start = now + i * 0.07;
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(freq, start);
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.11, start + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+      o.connect(g).connect(c.destination);
+      o.start(start);
+      o.stop(start + 0.2);
+    });
+  }
+
+  function playPurchase() {
+    if (!soundEnabled) return;
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime;
+    const notes = [740, 1108];
+    notes.forEach((freq, i) => {
+      const start = now + i * 0.075;
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq, start);
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.11, start + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.15);
+      o.connect(g).connect(c.destination);
+      o.start(start);
+      o.stop(start + 0.17);
+    });
+  }
+
   return {
     unlock: () => { ensureContext(); startMusicLoop(); },
     setSoundEnabled: (v) => { soundEnabled = Boolean(v); },
@@ -239,5 +353,10 @@ export function createSoundEngine() {
     playHiss,
     playExplosion,
     playFuryStart,
+    playIntercomBeep,
+    playAlarmSiren,
+    playMeetingBell,
+    playUsbPickup,
+    playPurchase,
   };
 }
